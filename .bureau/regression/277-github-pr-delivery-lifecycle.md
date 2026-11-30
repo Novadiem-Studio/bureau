@@ -61,7 +61,7 @@ command: |
       case "$*" in
         *"--jq .author.login"*) printf '%s\n' 'robin' ;;
         *"number,url,isDraft"*) printf '%s\n' '{"number":34,"url":"https://github.com/acme/demo/pull/34","isDraft":true}' ;;
-        *) printf '%s\n' '{"number":34,"url":"https://github.com/acme/demo/pull/34","state":"OPEN","isDraft":false,"reviewDecision":"","mergeStateStatus":"CLEAN"}' ;;
+        *) printf '{"number":34,"url":"https://github.com/acme/demo/pull/34","state":"OPEN","isDraft":false,"reviewDecision":"","mergeStateStatus":"CLEAN","headRefOid":"%s"}\n' "${PR_HEAD:-}" ;;
       esac ;;
     "api user") printf '%s\n' "${GH_ACTOR:-robin}" ;;
     api*) printf '%s\n' '{}' ;;
@@ -133,6 +133,8 @@ command: |
   # no way to produce — and so the opt-out path itself stays covered.
   jq '.git.coderabbit_gate = "skip"' "$RUN/state.json" > "$RUN/state.tmp" \
     && mv "$RUN/state.tmp" "$RUN/state.json"
+  # merge refuses a PR whose head is not the worktree HEAD (#167); the stub reports it as that.
+  PR_HEAD=$(git -C "$WT" rev-parse HEAD); export PR_HEAD
   # The stub has no check runs, so merge's CI wait (#165, fixture 367) passes at once;
   # a zero settle keeps it from sleeping out the default 30s after ready.
   BUREAU_MERGE_CI_SETTLE=0 PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" merge \

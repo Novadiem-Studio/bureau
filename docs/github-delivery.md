@@ -106,6 +106,27 @@ reason it exists (the same fail-closed discipline as the CodeRabbit gate below).
 `pr-delivery.sh status` prints the live count alongside the resolved link mode for manual
 inspection.
 
+## Pushing during a run
+
+Between integration gates, push each accepted prompt with:
+
+```sh
+<FRAMEWORK>/scripts/pr-delivery.sh push --run-dir "$RUN_DIR"
+```
+
+It pushes HEAD to `refs/bureau-backup/<branch>` on origin, a ref outside `refs/heads/`, and
+records `git.backup_ref` and `git.backup_sha`. GitHub keeps the objects but starts no workflow,
+preview build or PR update for that ref, so the work is off the machine after every prompt
+without a CI run on a private repo's billed minutes (issue #167). Right before an integration
+gate, add `--gate`: HEAD then also goes to the PR branch (fast-forward only), which starts the
+target's CI on the commit the gate reads, and `git.gate_pushed_sha` records it. `refresh` and
+`ready` also publish to the PR branch; they run at close-out.
+
+`merge` refuses when the PR head is not the worktree HEAD, so a PR missing accepted commits
+never merges. After a successful merge it deletes the backup ref. An abandoned run keeps its
+backup: delete it by hand with `git push origin :refs/bureau-backup/<branch>` once nothing is
+needed from it.
+
 ## Evidence and cold review
 
 Before review, replace every placeholder in `RUN_DIR/github/evidence.md`. It must contain:

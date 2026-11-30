@@ -6,6 +6,7 @@
 #   pr-delivery.sh refresh --run-dir RUN_DIR
 #   pr-delivery.sh review  --run-dir RUN_DIR --review-summary FILE --verdict accepted|changes-requested [--inline-comments FILE]
 #   pr-delivery.sh coauthor --run-dir RUN_DIR --name NAME --email EMAIL [--commit SHA] --confirmed-human
+#   pr-delivery.sh push    --run-dir RUN_DIR [--gate]
 #   pr-delivery.sh ready   --run-dir RUN_DIR
 #   pr-delivery.sh merge   --run-dir RUN_DIR [--merge-method merge|squash|rebase]
 #   pr-delivery.sh status  --run-dir RUN_DIR
@@ -29,7 +30,7 @@ die() { echo "pr-delivery: $*" >&2; exit 1; }
 need_cmd() { command -v "$1" >/dev/null 2>&1 || die "$1 required"; }
 
 CMD="${1:-}"
-[[ -n "$CMD" ]] || die "subcommand required: open | refresh | review | coauthor | ready | merge | status"
+[[ -n "$CMD" ]] || die "subcommand required: open | refresh | push | review | coauthor | ready | merge | status"
 shift || true
 
 RUN_DIR=""
@@ -48,6 +49,7 @@ COAUTHOR_NAME=""
 COAUTHOR_EMAIL=""
 COAUTHOR_COMMIT="HEAD"
 CONFIRMED_HUMAN=0
+GATE=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -68,8 +70,9 @@ while [[ $# -gt 0 ]]; do
     --email) COAUTHOR_EMAIL="$2"; shift 2 ;;
     --commit) COAUTHOR_COMMIT="$2"; shift 2 ;;
     --confirmed-human) CONFIRMED_HUMAN=1; shift ;;
+    --gate) GATE=1; shift ;;
     -h|--help)
-      sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
       exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -346,6 +349,31 @@ cmd_refresh() {
   echo "Updated PR #$pr and pushed $BRANCH"
 }
 
+# Push during a run (#167). Without --gate, HEAD goes to refs/bureau-backup/<branch>: a ref
+# outside refs/heads/, so the work is off this machine after every accepted prompt while GitHub
+# starts no workflow, preview build or PR update for it. With --gate, HEAD also goes to the PR
+# branch (fast-forward only), which runs the target's CI: right before an integration gate.
+# `refresh` and `ready` publish to the PR branch too; they run at close-out.
+cmd_push() {
+  require_worktree
+  require_github_delivery
+  local head backup
+  head="$(git -C "$WORKTREE" rev-parse HEAD)"
+  backup="refs/bureau-backup/$BRANCH"
+  if [[ "$GATE" -eq 1 ]]; then
+    git -C "$WORKTREE" push origin "HEAD:refs/heads/$BRANCH"
+  fi
+  git -C "$WORKTREE" push --force origin "HEAD:$backup"
+  update_state "$(jq --arg ref "$backup" --arg sha "$head" --argjson gate "$GATE" \
+    '.backup_ref = $ref | .backup_sha = $sha
+     | if $gate == 1 then .gate_pushed_sha = $sha else . end' <<<"$git_state")"
+  if [[ "$GATE" -eq 1 ]]; then
+    echo "Pushed $head to $BRANCH (its CI runs) and to $backup"
+  else
+    echo "Backed up $head to $backup (no CI)"
+  fi
+}
+
 cmd_review() {
   require_worktree
   require_github_delivery
@@ -504,8 +532,14 @@ cmd_merge() {
   [[ "$(jq -r '.state' <<<"$pr_json")" == "OPEN" ]] || die "PR #$pr is not open"
   [[ "$(jq -r '.isDraft' <<<"$pr_json")" == "false" ]] || die "PR #$pr is still a draft"
   [[ "$(jq -r '.reviewDecision // ""' <<<"$pr_json")" != "CHANGES_REQUESTED" ]] || die "PR #$pr has unresolved requested changes"
+  # Between gates accepted prompts go only to the backup ref (#167), so the PR can lag the
+  # worktree. Merge only the commit this run verified: the PR head must be the worktree HEAD.
   head_sha="$(jq -r '.headRefOid // empty' <<<"$pr_json")"
-  [[ -n "$head_sha" ]] || head_sha="$(git -C "$WORKTREE" rev-parse HEAD)"
+  [[ -n "$head_sha" ]] || die "could not read the head commit of PR #$pr"
+  local local_head
+  local_head="$(git -C "$WORKTREE" rev-parse HEAD)"
+  [[ "$head_sha" == "$local_head" ]] \
+    || die "PR #$pr head is ${head_sha:0:12} but the worktree HEAD is ${local_head:0:12}; publish it first (pr-delivery.sh push --gate, or refresh)"
   wait_for_head_ci "$(jq -r '.github_repo' <<<"$git_state")" "$head_sha"
   # CodeRabbit posts as an issue comment, never a formal review, so the
   # reviewDecision check above is structurally blind to it. Gate separately.
@@ -534,6 +568,15 @@ cmd_merge() {
   gh pr merge "$pr" "${merge_args[@]}"
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   update_state "$(jq --arg now "$now" '.status = "merged" | .merged_at = $now | .pr_is_draft = false' <<<"$git_state")"
+  # The merged commit is the worktree HEAD (checked above, bound by --match-head-commit), so
+  # the backup ref holds nothing the base branch lacks. An abandoned run keeps its backup.
+  local backup
+  backup="$(jq -r '.backup_ref // empty' <<<"$git_state")"
+  [[ -n "$backup" ]] || backup="refs/bureau-backup/$BRANCH"
+  if git -C "$WORKTREE" ls-remote --exit-code origin "$backup" >/dev/null 2>&1; then
+    git -C "$WORKTREE" push -q origin ":$backup" \
+      || echo "pr-delivery: warning: merged, but could not delete $backup on origin" >&2
+  fi
   echo "Merged PR #$pr through GitHub"
 }
 
@@ -563,6 +606,7 @@ cmd_status() {
 case "$CMD" in
   open) cmd_open ;;
   refresh) cmd_refresh ;;
+  push) cmd_push ;;
   review) cmd_review ;;
   coauthor) cmd_coauthor ;;
   ready) cmd_ready ;;
