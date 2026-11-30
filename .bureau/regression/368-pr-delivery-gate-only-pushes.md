@@ -48,6 +48,7 @@ command: |
     "pr create") printf '%s\n' 'https://github.com/acme/demo/pull/34' ;;
     "pr edit") exit 0 ;;
     "pr merge") exit 0 ;;
+    "pr ready") exit 0 ;;
     "api graphql") printf '%s\n' '0' ;;
     "pr view")
       case "$*" in
@@ -110,6 +111,21 @@ command: |
   [ "$(remote "refs/bureau-backup/$BR")" = "$C2" ] || { echo "G: backup ref not at HEAD"; exit 1; }
   jq -e --arg c "$C2" '.git.gate_pushed_sha == $c' "$RUN/state.json" >/dev/null || { echo "G: gate push not recorded"; exit 1; }
 
+  # R: ready refuses while the PR still shows an older head after refresh published HEAD, so
+  # ready_for_review runs never start on the wrong commit; once the PR shows HEAD it goes ahead.
+  printf '## Problem and intended result\n\nDone.\n\n## Testing performed\n\n- Ran it.\n' > "$RUN/github/evidence.md"
+  PR_HEAD="$KICKOFF"; export PR_HEAD
+  if BUREAU_READY_HEAD_TRIES=2 BUREAU_READY_HEAD_POLL=0 PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" ready \
+      --run-dir "$RUN" >"$TMPF/r.out" 2>&1; then
+    echo "R: marked ready while the PR head lagged"; exit 1
+  fi
+  grep -Fq 'not marking it ready' "$TMPF/r.out" || { echo "R: wrong refusal"; cat "$TMPF/r.out"; exit 1; }
+  if grep -Fq 'pr ready 34' "$GH_LOG"; then echo "R: gh pr ready ran"; exit 1; fi
+  PR_HEAD="$C2"; export PR_HEAD
+  PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" ready --run-dir "$RUN" >"$TMPF/r2.out" 2>&1 \
+    || { echo "R: ready refused a PR at HEAD"; cat "$TMPF/r2.out"; exit 1; }
+  grep -Fq 'pr ready 34' "$GH_LOG" || { echo "R: gh pr ready did not run"; exit 1; }
+
   # D: with the PR at HEAD, merge goes through and deletes the backup ref; the branch stays.
   PR_HEAD="$C2"; export PR_HEAD
   BUREAU_MERGE_CI_SETTLE=0 PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" merge \
@@ -153,4 +169,4 @@ command: |
   jq -e '.ci.status == "head_mismatch_timeout"' "$TMPF/l/integration-results.json" >/dev/null \
     || { echo "L: a pushed HEAD the PR has not caught up to should keep polling"; jq -c '.ci' "$TMPF/l/integration-results.json"; exit 1; }
   echo PASS
-expected: exit 0; stdout "PASS". B - `pr-delivery.sh push` puts HEAD at refs/bureau-backup/<branch> on origin, leaves refs/heads/<branch> at the kickoff, and records git.backup_ref and git.backup_sha. M - merge with the PR head at the kickoff (behind the worktree HEAD) refuses, names `push --gate`, and never calls gh pr merge. G - `push --gate` puts both refs/heads/<branch> and the backup ref at HEAD and records git.gate_pushed_sha. D - with the PR head at HEAD, merge calls gh pr merge once, deletes the backup ref on origin, and leaves the branch. N - integration-gate.sh --gate-mode ci, with the PR head and origin's branch both behind the worktree HEAD, returns within 20s of a 30s deadline with ci.status "not_pushed", a red gate and a detail naming `push --gate`. L - once origin's branch is at HEAD but the PR head still lags, the gate keeps polling and ends head_mismatch_timeout. Mutation: push the PR branch in the plain push and B fails; drop the head check in cmd_merge and M fails; drop the PR branch push under --gate and G fails; drop the backup deletion and D fails; drop the not_pushed return or its break and N fails; return not_pushed without comparing origin's tip to HEAD and L fails.
+expected: exit 0; stdout "PASS". B - `pr-delivery.sh push` puts HEAD at refs/bureau-backup/<branch> on origin, leaves refs/heads/<branch> at the kickoff, and records git.backup_ref and git.backup_sha. M - merge with the PR head at the kickoff (behind the worktree HEAD) refuses, names `push --gate`, and never calls gh pr merge. G - `push --gate` puts both refs/heads/<branch> and the backup ref at HEAD and records git.gate_pushed_sha. D - with the PR head at HEAD, merge calls gh pr merge once, deletes the backup ref on origin, and leaves the branch. N - integration-gate.sh --gate-mode ci, with the PR head and origin's branch both behind the worktree HEAD, returns within 20s of a 30s deadline with ci.status "not_pushed", a red gate and a detail naming `push --gate`. L - once origin's branch is at HEAD but the PR head still lags, the gate keeps polling and ends head_mismatch_timeout. R - after refresh, ready with the PR head still at the kickoff refuses with "not marking it ready" and never calls gh pr ready; with the PR head at HEAD it calls gh pr ready. Mutation: drop the head wait in cmd_ready and R fails; push the PR branch in the plain push and B fails; drop the head check in cmd_merge and M fails; drop the PR branch push under --gate and G fails; drop the backup deletion and D fails; drop the not_pushed return or its break and N fails; return not_pushed without comparing origin's tip to HEAD and L fails.

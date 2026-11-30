@@ -122,8 +122,9 @@ gate, add `--gate`: HEAD then also goes to the PR branch (fast-forward only), wh
 target's CI on the commit the gate reads, and `git.gate_pushed_sha` records it. `refresh` and
 `ready` also publish to the PR branch; they run at close-out.
 
-`merge` refuses when the PR head is not the worktree HEAD, so a PR missing accepted commits
-never merges. After a successful merge it deletes the backup ref. An abandoned run keeps its
+`ready` waits up to a minute for the PR to show the HEAD that `refresh` just pushed and refuses
+if it never does, so `ready_for_review` runs start on the right commit. `merge` refuses when the
+PR head is not the worktree HEAD, so a PR missing accepted commits never merges. After a successful merge it deletes the backup ref. An abandoned run keeps its
 backup: delete it by hand with `git push origin :refs/bureau-backup/<branch>` once nothing is
 needed from it.
 

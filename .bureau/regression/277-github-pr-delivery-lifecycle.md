@@ -80,6 +80,8 @@ command: |
   printf 'change\n' > "$WT/change.txt"
   git -C "$WT" add change.txt
   git -C "$WT" commit -m "fix: make command pass" -m "Co-authored-by: Ada Lovelace <ada@example.com>" >/dev/null || exit 1
+  # ready and merge refuse a PR whose head is not the worktree HEAD (#167); the stub reports it as that.
+  PR_HEAD=$(git -C "$WT" rev-parse HEAD); export PR_HEAD
   SHA=$(git -C "$WT" rev-parse HEAD)
   PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" coauthor \
     --run-dir "$RUN" --name "Ada Lovelace" --email "ada@example.com" \
@@ -133,8 +135,6 @@ command: |
   # no way to produce — and so the opt-out path itself stays covered.
   jq '.git.coderabbit_gate = "skip"' "$RUN/state.json" > "$RUN/state.tmp" \
     && mv "$RUN/state.tmp" "$RUN/state.json"
-  # merge refuses a PR whose head is not the worktree HEAD (#167); the stub reports it as that.
-  PR_HEAD=$(git -C "$WT" rev-parse HEAD); export PR_HEAD
   # The stub has no check runs, so merge's CI wait (#165, fixture 367) passes at once;
   # a zero settle keeps it from sleeping out the default 30s after ready.
   BUREAU_MERGE_CI_SETTLE=0 PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" merge \

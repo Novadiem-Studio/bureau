@@ -12,7 +12,7 @@ command: |
   WT="$TMPF/worktree"
   BIN="$TMPF/bin"
   GH_LOG="$TMPF/gh.log"
-  export GH_LOG
+  export GH_LOG WT
   mkdir -p "$RUN" "$BIN"
 
   git init --bare "$ORIGIN" >/dev/null 2>&1 || exit 1
@@ -55,7 +55,7 @@ command: |
       case "$*" in
         *"--jq .author.login"*) printf '%s\n' 'robin' ;;
         *"number,url,isDraft"*) printf '%s\n' '{"number":34,"url":"https://github.com/acme/demo/pull/34","isDraft":true}' ;;
-        *) printf '%s\n' '{"number":34,"url":"https://github.com/acme/demo/pull/34","state":"OPEN","isDraft":false,"reviewDecision":"","mergeStateStatus":"CLEAN"}' ;;
+        *) printf '{"number":34,"url":"https://github.com/acme/demo/pull/34","state":"OPEN","isDraft":false,"reviewDecision":"","mergeStateStatus":"CLEAN","headRefOid":"%s"}\n' "$(git -C "$WT" rev-parse HEAD)" ;;
       esac ;;
     "api user") printf '%s\n' "${GH_ACTOR:-robin}" ;;
     api*) printf '%s\n' '{}' ;;

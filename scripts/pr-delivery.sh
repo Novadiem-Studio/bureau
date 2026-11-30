@@ -443,6 +443,20 @@ cmd_ready() {
     *) die "could not read $evidence to lint it for placeholder text" ;;
   esac
   cmd_refresh
+  # refresh pushed HEAD. Wait until the PR shows it before marking ready: workflows the
+  # ready_for_review event starts (merge-time checks a target keeps off drafts) run on the PR
+  # head at that moment, and if it were still the previous commit, the merged head would carry
+  # only its skipped draft runs, which merge's CI wait counts as passed (#167).
+  local local_head pr_head tries=0
+  local_head="$(git -C "$WORKTREE" rev-parse HEAD)"
+  while :; do
+    pr_head="$(gh pr view "$pr" --repo "$(jq -r '.github_repo' <<<"$git_state")" --json headRefOid \
+      | jq -r '.headRefOid // empty')" || pr_head=""
+    [[ "$pr_head" == "$local_head" ]] && break
+    (( ++tries < ${BUREAU_READY_HEAD_TRIES:-12} )) \
+      || die "PR #$pr head is ${pr_head:-unreadable}, not the published HEAD ${local_head:0:12}; not marking it ready"
+    sleep "${BUREAU_READY_HEAD_POLL:-5}"
+  done
   gh pr ready "$pr" --repo "$(jq -r '.github_repo' <<<"$git_state")" >/dev/null
   # ready_at (epoch seconds) starts merge's settle period: workflows the ready_for_review
   # event starts take a few seconds to register check runs (#165).
