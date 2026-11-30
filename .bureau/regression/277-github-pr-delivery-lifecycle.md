@@ -133,7 +133,9 @@ command: |
   # no way to produce — and so the opt-out path itself stays covered.
   jq '.git.coderabbit_gate = "skip"' "$RUN/state.json" > "$RUN/state.tmp" \
     && mv "$RUN/state.tmp" "$RUN/state.json"
-  PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" merge \
+  # The stub has no check runs, so merge's CI wait (#165, fixture 367) passes at once;
+  # a zero settle keeps it from sleeping out the default 30s after ready.
+  BUREAU_MERGE_CI_SETTLE=0 PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" merge \
     --run-dir "$RUN" >/dev/null || exit 1
   "$ROOT/scripts/run-worktree.sh" remove --run-dir "$RUN" >/dev/null || exit 1
 

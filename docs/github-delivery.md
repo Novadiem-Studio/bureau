@@ -53,7 +53,8 @@ add `--github-repo <upstream-owner/repo>`; the helper pushes the Bureau branch t
 opens the PR against that upstream repository with a qualified head ref.
 
 GitHub cannot open a PR from a branch with no commits. When needed, `open` creates one empty
-`chore: start Bureau run …` commit. The default regular merge preserves that truthful start marker
+`chore: start Bureau run … [skip ci]` commit. `[skip ci]` keeps the target repo's suite from running
+on a commit with no changes, which a private repo pays for by the minute (issue #165). The default regular merge preserves that truthful start marker
 and every subsequent branch commit in the target branch's history. Use an explicit squash override
 only when the target repository prefers a collapsed history.
 
@@ -154,7 +155,17 @@ the worktree is clean:
 
 `ready` rejects evidence that still holds the template's `Pending —` lines, or `TBD` or `TODO` as a
 word. It does not check angle brackets (issue #158). `merge` rejects drafts and outstanding requested changes,
-then delegates the merge to GitHub without bypassing branch protection. `merge`, `squash`, and
+then waits for CI on the PR's head commit (issue #165) and delegates the merge to GitHub without
+bypassing branch protection.
+
+The CI wait exists because `ready` and `merge` run back to back, and a target repo may keep checks
+that only matter at merge time off draft pushes (`if: github.event.pull_request.draft == false`,
+with `ready_for_review` in the trigger types), so they start only when the PR leaves draft. `merge`
+waits a settle period after `ready` (30s) so those runs register, then until no check run on the
+head is queued or running (45 min deadline). The latest run of each check name decides; skipped and
+neutral pass, anything else refuses the merge, as does the deadline. A repo with no check runs
+merges once the settle period is over. Tune with `BUREAU_MERGE_CI_SETTLE`, `BUREAU_MERGE_CI_TIMEOUT`
+and `BUREAU_MERGE_CI_POLL` (seconds). `merge`, `squash`, and
 `rebase` methods are supported; regular `merge` is the default so the accepted branch commits stay
 visible on the target branch, and target-repository policy wins. Package checks, dev verification,
 run logs, state updates, and accounting still happen at workflow close-out.
