@@ -284,7 +284,9 @@ cmd_open() {
   git -C "$WORKTREE" rev-parse --verify "origin/$BASE" >/dev/null 2>&1 \
     || git -C "$WORKTREE" fetch origin "$BASE"
   if [[ "$(git -C "$WORKTREE" rev-list --count "origin/$BASE..HEAD")" == "0" ]]; then
-    kickoff="chore: start Bureau run $RUN_SLUG"
+    # [skip ci]: the draft PR opens on this empty commit, and a run of the target repo's
+    # whole suite on no changes is minutes billed on a private repo for nothing (#165).
+    kickoff="chore: start Bureau run $RUN_SLUG [skip ci]"
     git -C "$WORKTREE" commit --allow-empty -m "$kickoff"
   fi
   git -C "$WORKTREE" push -u origin "$BRANCH"
@@ -414,7 +416,10 @@ cmd_ready() {
   esac
   cmd_refresh
   gh pr ready "$pr" --repo "$(jq -r '.github_repo' <<<"$git_state")" >/dev/null
-  update_state "$(jq '.pr_is_draft = false | .status = "ready_for_review"' <<<"$git_state")"
+  # ready_at (epoch seconds) starts merge's settle period: workflows the ready_for_review
+  # event starts take a few seconds to register check runs (#165).
+  update_state "$(jq --argjson at "$(date +%s)" \
+    '.pr_is_draft = false | .status = "ready_for_review" | .ready_at = $at' <<<"$git_state")"
   echo "PR #$pr is ready for review"
 }
 
@@ -441,20 +446,67 @@ cmd_coauthor() {
   echo "Recorded genuine co-author $COAUTHOR_NAME on $sha"
 }
 
+# Wait for CI on the pull request's head commit before merging (#165). `ready` and `merge`
+# run back to back, and a target repo may keep merge-time checks off draft pushes so that
+# they start only on ready_for_review; without this wait such a check would start after the
+# merge, and on some targets a merge is a production deploy. Reads check runs (GitHub Actions
+# and other apps), not legacy commit statuses. The latest run of each check name decides, so
+# a draft run skipped by `if: !draft` is superseded by the run ready_for_review started.
+# Skipped and neutral count as passed. Tunables, in seconds:
+#   BUREAU_MERGE_CI_SETTLE  after `ready`, before the check list is trusted (default 30)
+#   BUREAU_MERGE_CI_TIMEOUT for queued or running checks to finish (default 2700)
+#   BUREAU_MERGE_CI_POLL    between reads (default 15)
+wait_for_head_ci() {
+  local repo="$1" sha="$2" settle timeout poll ready_at now start runs latest failed pending
+  settle="${BUREAU_MERGE_CI_SETTLE:-30}"
+  timeout="${BUREAU_MERGE_CI_TIMEOUT:-2700}"
+  poll="${BUREAU_MERGE_CI_POLL:-15}"
+  ready_at="$(jq -r '.ready_at // 0' <<<"$git_state")"
+  now="$(date +%s)"
+  if (( now < ready_at + settle )); then
+    sleep $(( ready_at + settle - now ))
+  fi
+  start="$(date +%s)"
+  while :; do
+    # Every page: a failure past the first 100 check runs must still refuse the merge.
+    # --slurp returns the pages as one array; a single object is read the same way.
+    runs="$(gh api --paginate --slurp "repos/$repo/commits/$sha/check-runs?per_page=100")" \
+      || die "could not read check runs for PR head $sha"
+    latest="$(jq -c '[(if type == "array" then .[] else . end) | (.check_runs // [])[]]
+        | group_by(.name) | map(max_by(.id))' <<<"$runs")" \
+      || die "could not parse check runs for PR head $sha"
+    failed="$(jq -r '[.[] | select(.status == "completed")
+        | select(.conclusion as $c | ["success","skipped","neutral"] | index($c) | not)
+        | "\(.name) (\(.conclusion))"] | join(", ")' <<<"$latest")"
+    [[ -z "$failed" ]] || die "CI failed on PR head $sha: $failed"
+    pending="$(jq -r '[.[] | select(.status != "completed") | .name] | join(", ")' <<<"$latest")"
+    if [[ -z "$pending" ]]; then
+      echo "CI passed on PR head $sha"
+      return 0
+    fi
+    (( $(date +%s) - start < timeout )) \
+      || die "CI still running on PR head $sha after ${timeout}s: $pending"
+    sleep "$poll"
+  done
+}
+
 cmd_merge() {
   require_worktree
   require_github_delivery
   case "$MERGE_METHOD" in merge|squash|rebase) ;; *) die "--merge-method must be merge, squash, or rebase" ;; esac
-  local pr pr_json flag now
+  local pr pr_json flag now head_sha
   pr="$(jq -r '.pr_number // empty' <<<"$git_state")"
   [[ -n "$pr" ]] || die "no pull request recorded; run open first"
   [[ "$(jq -r '.cold_review_status // empty' <<<"$git_state")" == "accepted" ]] \
     || die "cold review has not been accepted"
   [[ -z "$(git -C "$WORKTREE" status --porcelain)" ]] || die "worktree has uncommitted changes"
-  pr_json="$(gh pr view "$pr" --repo "$(jq -r '.github_repo' <<<"$git_state")" --json isDraft,state,reviewDecision,mergeStateStatus,url)"
+  pr_json="$(gh pr view "$pr" --repo "$(jq -r '.github_repo' <<<"$git_state")" --json isDraft,state,reviewDecision,mergeStateStatus,url,headRefOid)"
   [[ "$(jq -r '.state' <<<"$pr_json")" == "OPEN" ]] || die "PR #$pr is not open"
   [[ "$(jq -r '.isDraft' <<<"$pr_json")" == "false" ]] || die "PR #$pr is still a draft"
   [[ "$(jq -r '.reviewDecision // ""' <<<"$pr_json")" != "CHANGES_REQUESTED" ]] || die "PR #$pr has unresolved requested changes"
+  head_sha="$(jq -r '.headRefOid // empty' <<<"$pr_json")"
+  [[ -n "$head_sha" ]] || head_sha="$(git -C "$WORKTREE" rev-parse HEAD)"
+  wait_for_head_ci "$(jq -r '.github_repo' <<<"$git_state")" "$head_sha"
   # CodeRabbit posts as an issue comment, never a formal review, so the
   # reviewDecision check above is structurally blind to it. Gate separately.
   # Opt a repo out with state.json#git.coderabbit_gate = "skip" (record why).
@@ -468,7 +520,18 @@ cmd_merge() {
     printf '%s\n' "$cr_out"
   fi
   flag="--$MERGE_METHOD"
-  gh pr merge "$pr" --repo "$(jq -r '.github_repo' <<<"$git_state")" "$flag"
+  local -a merge_args=(--repo "$(jq -r '.github_repo' <<<"$git_state")" "$flag"
+    --match-head-commit "$head_sha")
+  # --match-head-commit: GitHub refuses the merge if the head moved after its CI was read.
+  # A squash takes its default body from the commit subjects, which would carry the
+  # kickoff's [skip ci] into the commit on the base branch and skip its push workflows (#165).
+  if [[ "$MERGE_METHOD" == "squash" ]]; then
+    local squash_body
+    squash_body="$(git -C "$WORKTREE" log --reverse --format='* %s' "origin/$BASE..HEAD" \
+      | grep -v '^\* chore: start Bureau run ' || true)"
+    merge_args+=(--body "$squash_body")
+  fi
+  gh pr merge "$pr" "${merge_args[@]}"
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   update_state "$(jq --arg now "$now" '.status = "merged" | .merged_at = $now | .pr_is_draft = false' <<<"$git_state")"
   echo "Merged PR #$pr through GitHub"
