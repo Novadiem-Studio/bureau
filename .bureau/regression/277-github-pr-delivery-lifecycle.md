@@ -61,7 +61,7 @@ command: |
       case "$*" in
         *"--jq .author.login"*) printf '%s\n' 'robin' ;;
         *"number,url,isDraft"*) printf '%s\n' '{"number":34,"url":"https://github.com/acme/demo/pull/34","isDraft":true}' ;;
-        *) printf '%s\n' '{"number":34,"url":"https://github.com/acme/demo/pull/34","state":"OPEN","isDraft":false,"reviewDecision":"","mergeStateStatus":"CLEAN"}' ;;
+        *) printf '{"number":34,"url":"https://github.com/acme/demo/pull/34","state":"OPEN","isDraft":false,"reviewDecision":"","mergeStateStatus":"CLEAN","headRefOid":"%s"}\n' "${PR_HEAD:-}" ;;
       esac ;;
     "api user") printf '%s\n' "${GH_ACTOR:-robin}" ;;
     api*) printf '%s\n' '{}' ;;
@@ -80,6 +80,8 @@ command: |
   printf 'change\n' > "$WT/change.txt"
   git -C "$WT" add change.txt
   git -C "$WT" commit -m "fix: make command pass" -m "Co-authored-by: Ada Lovelace <ada@example.com>" >/dev/null || exit 1
+  # ready and merge refuse a PR whose head is not the worktree HEAD (#167); the stub reports it as that.
+  PR_HEAD=$(git -C "$WT" rev-parse HEAD); export PR_HEAD
   SHA=$(git -C "$WT" rev-parse HEAD)
   PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" coauthor \
     --run-dir "$RUN" --name "Ada Lovelace" --email "ada@example.com" \

@@ -1,9 +1,9 @@
 # Sharding a target project's CI
 
-Build runs lean on CI now. A routine integration checkpoint reads `gh pr checks` on the pushed
-commit instead of running the full suite locally, and the Conductor reads CI before each coder
-dispatch (`docs/conductor-gates.md § Integration checkpoint cadence (build runs)`). That only
-saves time if CI is fast. A suite that runs as one CI job of 20-40 minutes puts the wait back.
+Build runs lean on CI now. A routine integration checkpoint reads `gh pr checks` on the
+gate-pushed commit instead of running the full suite locally (`docs/conductor-gates.md §
+Integration checkpoint cadence (build runs)`). Between gates nothing reaches the PR branch, so CI
+runs once per gate, not once per accepted prompt (#167). That only saves time if CI is fast. A suite that runs as one CI job of 20-40 minutes puts the wait back.
 
 This is the recipe rheo-stream used (rheos/rheostream#253, issue #252). Its Python suite, about
 3,500 tests, ran as a single job in about 36 minutes. Split five ways, the slowest shard took

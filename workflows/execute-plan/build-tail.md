@@ -75,11 +75,13 @@ startup/core workflow is `workflows/execute-plan.md`; prompt-folder rules live i
    `.bureau/regression/` always exists and is read on every dispatch. See
    `docs/conventions/regression-fixtures.md § Regression fixture file format` for the fixture format and lifecycle.
 
-   **When the standing runner is the project's full suite and the PR has CI (#92):** the
-   standing-suite half of this gate is the `gh pr checks` read on the pushed HEAD (see
-   "Integration cadence" below): red blocks dispatch, green passes. Do not re-run a 30-60 minute
-   local suite before every coder dispatch; it runs locally at integration checkpoints in local
-   mode. The scratch fixtures in `RUN_DIR/regression/` still run locally before every dispatch.
+   **When the standing runner is the project's full suite and the PR has CI (#92, #167):** the
+   standing suite is not re-checked before each dispatch. It runs at integration checkpoints:
+   in CI mode on the gate-pushed head, or locally in local mode. The last gate's result stands
+   until the next gate; do not read `gh pr checks` between gates (accepted prompts are backed up
+   to a ref outside the PR branch, so the PR head is the last gate's commit, not the latest
+   prompt). Do not re-run a 30-60 minute local suite before every coder dispatch. The scratch
+   fixtures in `RUN_DIR/regression/` still run locally before every dispatch.
 
    - frontend + design implementation → **The Mage** · backend → **The Systemsmith** · ops/deploy → **The Mechanic**
 
@@ -166,13 +168,16 @@ startup/core workflow is `workflows/execute-plan.md`; prompt-folder rules live i
      wrong token, wrong data wiring) is always blocking regardless of server access.
    - **The Conductor adjudicates**: accept and move to the next prompt, send it back to the coder
      to fix (max 2x), or `[CHECKPOINT]`. Don't start the next prompt until this one is accepted.
-   - **Integration cadence (#92):** accepting a prompt is not an integration checkpoint. On a
-     GitHub-delivered run, push the accepted commit and, before the next dispatch, read
-     `gh pr checks` on it: red is a red gate (fix first), pending does not block dispatch but is
-     not a pass. Return a routine integration checkpoint only at a phase boundary (or every N
-     prompts where `state.json#integration_gate` says so), right after merging the base branch
-     in, and for the final gate (`docs/conductor-gates.md § Integration checkpoint cadence
-     (build runs)`). The Delegate runs that gate in CI mode or local mode and records which.
+   - **Integration cadence (#92, #167):** accepting a prompt is not an integration checkpoint.
+     On a GitHub-delivered run, back the accepted commit up with
+     `<FRAMEWORK>/scripts/pr-delivery.sh push --run-dir "$RUN_DIR"` (a ref outside the PR
+     branch: no CI run) and dispatch the next prompt; there is no CI read between gates. Return
+     a routine integration checkpoint only at a phase boundary (or every N prompts where
+     `state.json#integration_gate` says so), right after merging the base branch in, and for the
+     final gate (`docs/conductor-gates.md § Integration checkpoint cadence (build runs)`), and
+     right before returning it run `pr-delivery.sh push --run-dir "$RUN_DIR" --gate` so the PR
+     branch and its CI are on the gated commit. The Delegate runs that gate in CI mode or local
+     mode and records which.
    - **Fixture capture (on accept):** When the Conductor accepts a coder's prompt, capture the verification command(s) used for that prompt as one or more regression fixture files in `RUN_DIR/regression/`, per the format in `docs/conventions/regression-fixtures.md § Regression fixture file format`. One file per fixture, named `<NN>-<slug>.md`. Set `phase:` to the prompt id + workflow (`e.g. 03 · execute-plan`) and `owner:` to the prompt file. If the accepted phase had no discrete verification command (a "looks right" acceptance with no runnable command), record a fixture with `command: <none — phase accepted on visual inspection>` and log a Warning to `RUN_DIR/log.md` — this is a planning deficiency, not a gate failure.
    - **Review-size gate:** before accepting a coder handoff, compare the diff to the prompt's
      named files, domain, and `Review size` handoff line. If the authored change is much broader

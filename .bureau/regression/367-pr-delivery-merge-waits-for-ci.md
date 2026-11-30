@@ -54,7 +54,7 @@ command: |
       case "$*" in
         *"--jq .author.login"*) printf '%s\n' 'robin' ;;
         *"number,url,isDraft"*) printf '%s\n' '{"number":34,"url":"https://github.com/acme/demo/pull/34","isDraft":true}' ;;
-        *) printf '%s\n' '{"number":34,"url":"https://github.com/acme/demo/pull/34","state":"OPEN","isDraft":false,"reviewDecision":"","mergeStateStatus":"CLEAN","headRefOid":"abc123def"}' ;;
+        *) printf '{"number":34,"url":"https://github.com/acme/demo/pull/34","state":"OPEN","isDraft":false,"reviewDecision":"","mergeStateStatus":"CLEAN","headRefOid":"%s"}\n' "${PR_HEAD:-}" ;;
       esac ;;
     "api user") printf '%s\n' 'robin' ;;
     api*)
@@ -83,6 +83,8 @@ command: |
   printf 'change\n' > "$WT/change.txt"
   git -C "$WT" add change.txt
   git -C "$WT" commit -m "fix: make command pass" >/dev/null || exit 1
+  # The fake PR head is the worktree HEAD: merge refuses a PR that lags it (#167, fixture 368).
+  PR_HEAD=$(git -C "$WT" rev-parse HEAD); export PR_HEAD
   cat > "$RUN/github/evidence.md" <<'EVIDENCE'
   ## Problem and intended result
 
@@ -115,7 +117,7 @@ command: |
     echo "A: merged over a failed deploy-safety"; exit 1
   fi
   grep -Fq 'deploy-safety (failure)' "$TMPF/a.out" || { echo "A: refusal does not name the check"; cat "$TMPF/a.out"; exit 1; }
-  grep -Fq 'commits/abc123def/check-runs' "$GH_LOG" || { echo "A: did not read the PR head's check runs"; exit 1; }
+  grep -Fq "commits/$PR_HEAD/check-runs" "$GH_LOG" || { echo "A: did not read the PR head's check runs"; exit 1; }
   [ "$(merges)" -eq 0 ] || { echo "A: gh pr merge ran"; exit 1; }
 
   # B: a check still running past the deadline refuses the merge.
@@ -169,9 +171,9 @@ command: |
   BUREAU_MERGE_CI_SETTLE=2 PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" merge \
     --run-dir "$RUN" >"$TMPF/d.out" 2>&1 || { echo "D: green checks should merge"; cat "$TMPF/d.out"; exit 1; }
   [ $(( $(date +%s) - T0 )) -ge 2 ] || { echo "D: merge did not wait out the settle period"; exit 1; }
-  grep -Fq 'CI passed on PR head abc123def' "$TMPF/d.out" || { echo "D: no pass line"; exit 1; }
+  grep -Fq "CI passed on PR head $PR_HEAD" "$TMPF/d.out" || { echo "D: no pass line"; exit 1; }
   [ "$(merges)" -eq 2 ] || { echo "D: gh pr merge did not run"; exit 1; }
-  grep -Fq -- 'pr merge 34 --repo acme/demo --merge --match-head-commit abc123def' "$GH_LOG" \
+  grep -Fq -- "pr merge 34 --repo acme/demo --merge --match-head-commit $PR_HEAD" "$GH_LOG" \
     || { echo "D: merge not bound to the head whose checks passed"; exit 1; }
 
   # S: a squash merge gets an explicit body without the kickoff subject, so its [skip ci]
@@ -180,8 +182,8 @@ command: |
   BUREAU_MERGE_CI_SETTLE=0 PATH="$BIN:$PATH" "$ROOT/scripts/pr-delivery.sh" merge \
     --run-dir "$RUN" --merge-method squash >"$TMPF/s.out" 2>&1 || { echo "S: squash should merge"; cat "$TMPF/s.out"; exit 1; }
   tail -n +"$((L + 1))" "$GH_LOG" > "$TMPF/s.log"
-  grep -Fq -- '--squash --match-head-commit abc123def --body' "$TMPF/s.log" || { echo "S: squash has no explicit body"; cat "$TMPF/s.log"; exit 1; }
+  grep -Fq -- "--squash --match-head-commit $PR_HEAD --body" "$TMPF/s.log" || { echo "S: squash has no explicit body"; cat "$TMPF/s.log"; exit 1; }
   grep -Fq '* fix: make command pass' "$TMPF/s.log" || { echo "S: squash body lost the real commit"; exit 1; }
   if grep -Fq 'start Bureau run' "$TMPF/s.log"; then echo "S: squash body carries the kickoff"; exit 1; fi
   echo PASS
-expected: exit 0; stdout "PASS". K - open's empty kickoff commit subject ends in "[skip ci]" and an empty branch still renders "Planning artifacts for issue #12". R - ready writes a numeric git.ready_at. A - the latest deploy-safety run (id 7) failed while an earlier draft run (id 2) was skipped; merge refuses naming "deploy-safety (failure)", reads commits/abc123def/check-runs (the PR's headRefOid), and never calls gh pr merge. B - a check in progress with a zero timeout refuses with "still running" naming memory. C - no check runs merges. D - a retried memory (failure id 4, success id 9), a superseded skip and a neutral check merge, and with ready_at now and a 2s settle the merge takes at least 2s. E - a failure on the second page of check runs (an array of pages, read with --paginate --slurp) refuses naming "lint (failure)". D also checks the merge passes --match-head-commit abc123def. S - a squash merge passes an explicit --body listing "* fix: make command pass" and not the kickoff subject. Mutation: drop --paginate --slurp or read only .check_runs of an object and E fails; drop --match-head-commit and D fails; drop the squash body or its kickoff filter and S fails; drop the wait_for_head_ci call in cmd_merge and A and B fail; take the first run per name instead of max_by(.id) and A or D fails; treat a pending check as passed and B fails; drop the settle sleep and D fails; drop "[skip ci]" from the kickoff message and K fails.
+expected: exit 0; stdout "PASS". K - open's empty kickoff commit subject ends in "[skip ci]" and an empty branch still renders "Planning artifacts for issue #12". R - ready writes a numeric git.ready_at. A - the latest deploy-safety run (id 7) failed while an earlier draft run (id 2) was skipped; merge refuses naming "deploy-safety (failure)", reads commits/<head>/check-runs (the PR's headRefOid, which the fake sets to the worktree HEAD), and never calls gh pr merge. B - a check in progress with a zero timeout refuses with "still running" naming memory. C - no check runs merges. D - a retried memory (failure id 4, success id 9), a superseded skip and a neutral check merge, and with ready_at now and a 2s settle the merge takes at least 2s. E - a failure on the second page of check runs (an array of pages, read with --paginate --slurp) refuses naming "lint (failure)". D also checks the merge passes --match-head-commit <head>. S - a squash merge passes an explicit --body listing "* fix: make command pass" and not the kickoff subject. Mutation: drop --paginate --slurp or read only .check_runs of an object and E fails; drop --match-head-commit and D fails; drop the squash body or its kickoff filter and S fails; drop the wait_for_head_ci call in cmd_merge and A and B fail; take the first run per name instead of max_by(.id) and A or D fails; treat a pending check as passed and B fails; drop the settle sleep and D fails; drop "[skip ci]" from the kickoff message and K fails.

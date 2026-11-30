@@ -139,12 +139,18 @@ and the Envoy's whole-PR pass, not from the gates (Novadiem-Studio/bureau#92). S
    branch (`gate-point: post-merge`), and for the final gate before close-out
    (`gate-point: final`). A post-merge gate always runs the full local suite. The final gate
    does too, unless the project declares that its CI runs the same full suite (below).
-4. **Between gates, read CI.** On a GitHub-delivered run each accepted prompt is pushed to the
-   PR. Before dispatching the next coder, read `gh pr checks <pr>` for the pushed commit. Red is
-   a red gate: route the fix to the owning coder before any new work. Pending does not block the
-   next dispatch, but it is not a pass either; the phase gate waits for it to finish.
+4. **Between gates, back up; CI runs at the gate (#167).** On a GitHub-delivered run, push each
+   accepted prompt with `pr-delivery.sh push --run-dir "$RUN_DIR"`. That puts it at
+   `refs/bureau-backup/<branch>` on origin, off the machine, without touching the PR branch, so
+   it starts no CI run, preview build or PR update. Do not read `gh pr checks` between gates:
+   the coder's checkpoint and the Challenger already covered the prompt, and every push to the
+   PR branch ran the whole suite on a private repo's billed minutes (Nov 2026: about half of
+   all PR runs on rheos/animal-records-api were these reads). Right before returning any
+   integration checkpoint, publish the head with `pr-delivery.sh push --run-dir "$RUN_DIR"
+   --gate`, which pushes it to the PR branch and starts CI on it. A CI-mode gate on a head
+   origin does not have fails at once as `not_pushed`.
 
-The Delegate picks the gate mode, not you. A routine phase or interval gate on a pushed commit
+The Delegate picks the gate mode, not you. A routine phase or interval gate on a gate-pushed commit
 with CI runs in CI mode: `gh pr checks` fully green on the exact head SHA, polled with a
 deadline, pending treated as wait. The full local suite runs for `post-merge` gates, when the
 repo has no CI or no PR, and when CI is red in a way that needs local diagnosis. The `final`

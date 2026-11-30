@@ -921,6 +921,20 @@ try:
         if h1 is None:
             return "gh_error", [], "gh pr view failed: %s" % err
         if h1 != local_sha:
+            # A gate push GitHub has not reflected on the PR yet looks the same as no push.
+            # The branch on origin decides: at the worktree HEAD, GitHub is catching up, so keep
+            # polling; anywhere else, the gate was never pushed, and waiting will not fix it
+            # (#167: between gates accepted prompts go only to a backup ref).
+            br = git("rev-parse", "--abbrev-ref", "HEAD")
+            branch = br.stdout.strip() if br.returncode == 0 else ""
+            if branch and branch != "HEAD":
+                ls = git("ls-remote", "origin", "refs/heads/" + branch)
+                if ls.returncode == 0:
+                    remote_tip = (ls.stdout.split() or [""])[0]
+                    if remote_tip != local_sha:
+                        return "not_pushed", [], (
+                            "origin %s is at %s, not the worktree HEAD %s: push the gate first "
+                            "(pr-delivery.sh push --gate)" % (branch, (remote_tip or "nothing")[:12], local_sha[:12]))
             return "head_mismatch", [], "PR head is %s, worktree HEAD is %s (not pushed yet?)" % (h1[:12], local_sha[:12])
         r = subprocess.run(checks_cmd, capture_output=True, text=True)
         if "no checks reported" in (r.stderr + r.stdout).lower():
@@ -960,7 +974,7 @@ try:
         note = (" - " + detail) if detail else (" (waiting on: %s)" % ", ".join(map(str, waiting_on)) if waiting_on else "")
         log("poll %d: %s%s" % (polls, status, note))
         now = time.time()
-        if status in ("passed", "failed"):
+        if status in ("passed", "failed", "not_pushed"):
             break
         if status == "gh_error":
             gh_errors += 1
@@ -998,7 +1012,8 @@ try:
     }
     log("CI result: %s after %ds and %d poll(s)" % (status, waited, polls))
     reason = {"passed": "CI green on the exact head commit",
-              "failed": "CI red on the exact head commit (re-run with --gate-mode local if the failure needs local diagnosis)"}
+              "failed": "CI red on the exact head commit (re-run with --gate-mode local if the failure needs local diagnosis)",
+              "not_pushed": "the worktree HEAD is not on the PR branch at origin, so CI cannot have run on it: push the gate first (pr-delivery.sh push --gate)"}
     reason = reason.get(status, "CI did not finish on the head commit before the deadline (%s): pending is not a pass" % status)
     if final_ci:
         reason = "final gate on CI (integration_gate.ci_covers_full_suite: true in %s; local-only gates run here: %s): %s" % (
