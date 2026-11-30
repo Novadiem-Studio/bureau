@@ -468,9 +468,12 @@ wait_for_head_ci() {
   fi
   start="$(date +%s)"
   while :; do
-    runs="$(gh api "repos/$repo/commits/$sha/check-runs?per_page=100")" \
+    # Every page: a failure past the first 100 check runs must still refuse the merge.
+    # --slurp returns the pages as one array; a single object is read the same way.
+    runs="$(gh api --paginate --slurp "repos/$repo/commits/$sha/check-runs?per_page=100")" \
       || die "could not read check runs for PR head $sha"
-    latest="$(jq -c '[(.check_runs // [])[]] | group_by(.name) | map(max_by(.id))' <<<"$runs")" \
+    latest="$(jq -c '[(if type == "array" then .[] else . end) | (.check_runs // [])[]]
+        | group_by(.name) | map(max_by(.id))' <<<"$runs")" \
       || die "could not parse check runs for PR head $sha"
     failed="$(jq -r '[.[] | select(.status == "completed")
         | select(.conclusion as $c | ["success","skipped","neutral"] | index($c) | not)
@@ -517,7 +520,18 @@ cmd_merge() {
     printf '%s\n' "$cr_out"
   fi
   flag="--$MERGE_METHOD"
-  gh pr merge "$pr" --repo "$(jq -r '.github_repo' <<<"$git_state")" "$flag"
+  local -a merge_args=(--repo "$(jq -r '.github_repo' <<<"$git_state")" "$flag"
+    --match-head-commit "$head_sha")
+  # --match-head-commit: GitHub refuses the merge if the head moved after its CI was read.
+  # A squash takes its default body from the commit subjects, which would carry the
+  # kickoff's [skip ci] into the commit on the base branch and skip its push workflows (#165).
+  if [[ "$MERGE_METHOD" == "squash" ]]; then
+    local squash_body
+    squash_body="$(git -C "$WORKTREE" log --reverse --format='* %s' "origin/$BASE..HEAD" \
+      | grep -v '^\* chore: start Bureau run ' || true)"
+    merge_args+=(--body "$squash_body")
+  fi
+  gh pr merge "$pr" "${merge_args[@]}"
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   update_state "$(jq --arg now "$now" '.status = "merged" | .merged_at = $now | .pr_is_draft = false' <<<"$git_state")"
   echo "Merged PR #$pr through GitHub"

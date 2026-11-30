@@ -164,7 +164,7 @@ with `ready_for_review` in the trigger types), so they start only when the PR le
 waits a settle period after `ready` (30s) so those runs register, then until no check run on the
 head is queued or running (45 min deadline). The latest run of each check name decides; skipped and
 neutral pass, anything else refuses the merge, as does the deadline. A repo with no check runs
-merges once the settle period is over. Tune with `BUREAU_MERGE_CI_SETTLE`, `BUREAU_MERGE_CI_TIMEOUT`
+merges once the settle period is over. Check runs are read across every page. The merge passes `--match-head-commit` with the head whose checks passed, so a push after the CI read makes GitHub refuse it. A squash merge gets an explicit body without the kickoff subject, so its `[skip ci]` never reaches the commit on the base branch. Tune with `BUREAU_MERGE_CI_SETTLE`, `BUREAU_MERGE_CI_TIMEOUT`
 and `BUREAU_MERGE_CI_POLL` (seconds). `merge`, `squash`, and
 `rebase` methods are supported; regular `merge` is the default so the accepted branch commits stay
 visible on the target branch, and target-repository policy wins. Package checks, dev verification,
