@@ -187,13 +187,14 @@ capabilities a read-only reviewer must not read as its own (W7 capability-contam
   copy, two callers, no duplicate to drift.
 - **Inputs (CLI flags):** `--checkpoint-type`, `--worktree-path`, `--base-ref`, `--claimed-gates`,
   `--known-flaky-gates` (optional), `--state-json`, `--out <dir>`, and the optional gate-mode
-  flags `--gate-mode <local|ci>`, `--final`, `--since-ref`, `--pr`, `--repo`, `--ci-timeout`,
+  flags `--gate-mode <local|ci>`, `--final`, `--post-merge`, `--since-ref`, `--pr`, `--repo`, `--ci-timeout`,
   `--ci-poll`, `--ci-no-checks-grace` (#92; `scripts/README.md § Integration gate`).
 - **Gate mode (#92):** `local` (the default; the v1 watcher always uses it) runs the canonical
   gate set in the worktree. `ci` confirms `gh pr checks` is fully green on the worktree's exact
   HEAD, polls with a deadline, and treats pending as a wait, never a pass. It falls back to
-  `local` for `--final`, a merge commit since `--since-ref`, no known PR, no `gh`, or no checks
-  on the head commit. A `--final` gate in `ci` mode that runs the local suite still reads the
+  `local` for a `--final` or post-merge gate (`--post-merge`, a merge commit since
+  `--since-ref`, or an unresolvable `--since-ref`) unless the project file declares `ci_covers_full_suite: true`, and for no known
+  PR, no `gh`, or no checks on the head commit. A `--final` gate in `ci` mode that runs the local suite still reads the
   head's CI once, as a `ci-final-veto` gate (#149). The Delegate chooses the mode per
   `agents/delegate.md` § Main manager loop, step 2; a run with no PR or no CI runs its final
   gate in `--gate-mode local --final`, since `ci --final` is always red there (`no_pr`,

@@ -55,18 +55,20 @@ For each relevant repo / sub-app:
 
 ## Integration gate (build runs)
 > The source of truth for the integration gate. Commit this file on the integration branch:
-> the final gate reads this block from the copy committed there (`integration-gate.sh
-> --final`), never from a run's `state.json`, so a run cannot change what its own final gate
-> checks. The Conductor copies it into `state.json#integration_gate`; if that copy ever
-> differs, the final gate runs the full local suite. Rules:
+> the final and post-merge gates read this block from the copy committed there
+> (`integration-gate.sh --final` / `--post-merge`), never from a run's `state.json`, so a run
+> cannot change what its own gates check. The Conductor copies it into
+> `state.json#integration_gate`; if that copy ever differs, those gates run the full local
+> suite. Rules:
 > `docs/conductor-gates.md § Integration checkpoint cadence (build runs)`.
 >
 > - `cadence`: `phase` (default; one integration gate per plan phase) | `every_n` (also every
 >   `every_n_prompts` accepted prompts) | `every_prompt`.
 > - `ci_covers_full_suite`: `true` only when CI runs the same full suite as the local
->   regression runner. Then the final gate may use CI instead of the local suite (35-55 minutes
->   for rheo-stream, against about 5 on sharded CI).
-> - `local_only_gates`: gates that still run locally at a CI-mode final gate, for tests that
+>   regression runner, or when the suite runs only in CI. Then the final and post-merge gates
+>   may use CI instead of the local suite (35-55 minutes for rheo-stream, against about 5 on
+>   sharded CI).
+> - `local_only_gates`: gates that still run locally at a CI-mode final or post-merge gate, for tests that
 >   need Docker, secrets or hardware on the host: `[{"name": "...", "command": "..."}]`.
 
 ```json integration_gate

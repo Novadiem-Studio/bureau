@@ -322,7 +322,15 @@ For each return from the Conductor, parse the CONDUCTOR-RETURN block (schema in
      commit landed during the gate: push it, then re-run the final gate (#154). A run with no PR or no CI runs
      its final gate in `--gate-mode local --final`: there `ci --final` is always red (`no_pr`,
      `gh_missing` or `no_checks`).
-   - `--gate-mode local` for `post-merge`, for a repo with no CI, and to diagnose a CI red
+   - `--gate-mode ci --post-merge` for `gate-point: post-merge` on a GitHub-delivered run whose
+     PR has CI, with `--since-ref` as for a routine gate when there is one. The script keeps the
+     full local suite unless the project file declares `ci_covers_full_suite: true`, under the
+     same rules as the final gate: then CI decides on the exact head and each `local_only_gates`
+     entry still runs locally (#170). It also treats a gate as post-merge on its own when
+     `since-ref..HEAD` holds a merge commit, but with no `--since-ref` (the run's first gate)
+     only `--post-merge` tells it, so never drop the flag: without it a project with no opt-in
+     gets a plain CI gate instead of the local suite.
+   - `--gate-mode local` for a repo with no CI, and to diagnose a CI red
      locally (re-run the same checkpoint in local mode; the second `integration-results.json`
      replaces the first). A local re-run of a final gate to diagnose a CI red is diagnostic
      only: it reads no CI, so never pair its results (the pairing script does not refuse
@@ -342,12 +350,13 @@ For each return from the Conductor, parse the CONDUCTOR-RETURN block (schema in
      --base-ref "<from return block>" \
      --claimed-gates "<from return block>" \
      --state-json "$RUN_DIR/state.json" \
-     --gate-mode "<ci|local>" [--final] [--since-ref "<previous branch_tip>"] \
+     --gate-mode "<ci|local>" [--final] [--post-merge] [--since-ref "<previous branch_tip>"] \
      --out "$RUN_DIR/checkpoints/NN-gate-sources" > "$RUN_DIR/checkpoints/NN-gate.out" 2>&1
    ```
    It writes `integration-results.json` and `gate-output/` into the separate gate-source
    directory; step 3 includes those current files in the source recipe. Read `gate_mode` and `gate_mode_reason` back and log them: the script
-   falls back to local on its own for a merge since `--since-ref`, no PR, no `gh` or no checks.
+   falls back to local on its own for a post-merge or final gate without the project opt-in, no
+   PR, no `gh` or no checks.
    CI mode reads the PR and repo from `state.json#git` and treats a pending check as a wait,
    never a pass; at `--ci-timeout` (default 3600 s) it records red. The canonical gate set is
    resolved from the project's own runners/manifest, never from `claimed-gates` — the verified
