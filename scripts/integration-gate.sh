@@ -862,7 +862,9 @@ def require_ci_opt_in(label, not_declared):
         if st.get("ci_covers_full_suite") is True or st.get("local_only_gates"):
             done("local", "%s: state.json declares integration_gate settings but the project file (%s) has no integration_gate block; ran the full local suite" % (label, src))
         done("local", not_declared(src))
-    extra = gate_list(proj.get("local_only_gates"))
+    # An absent key means no local-only gates; an explicit null is malformed.
+    extra = None if ("local_only_gates" in proj and proj["local_only_gates"] is None) \
+        else gate_list(proj.get("local_only_gates"))
     if extra is None:
         done("local", "%s: integration_gate.local_only_gates in %s is malformed (need a list of {name, command} with unique names); ran the full local suite" % (label, src))
     # Divergence: the state.json copy, where present, must match the project.
