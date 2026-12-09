@@ -145,7 +145,8 @@ Docker, secrets or hardware on the host). Both default off. The source of truth 
 (`templates/project-context-template.md`); the Conductor copies it here at run start and does
 not change it. The final and post-merge gates never trust this copy: `integration-gate.sh` reads
 the project file as committed on the base branch (or the Delegate's `--project-context`), and
-runs the full local suite if this copy differs from it. Rules:
+runs the full local suite if this copy's `ci_covers_full_suite` or `local_only_gates` differs
+from it. Rules:
 `docs/conductor-gates.md § Integration checkpoint cadence (build runs)`.
 
 `accounting` block: part of `templates/state.json`; the close-out step sets its `status`

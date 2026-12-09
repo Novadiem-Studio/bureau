@@ -801,7 +801,9 @@ def final_ci_veto():
 # file is --project-context when the caller (the Delegate) names one, else
 # project-context.md as committed on --base-ref, which the run branch cannot
 # change. Its ```json integration_gate``` block holds the settings. If
-# state.json carries its own copy and that copy differs, the gate runs local.
+# state.json carries its own ci_covers_full_suite or local_only_gates and
+# either differs, the gate runs local (other keys such as cadence are not
+# compared: they do not decide what this gate checks).
 def project_block():
     """-> (cfg or None, source label, error or "")."""
     if project_context:
@@ -836,6 +838,10 @@ def gate_list(v):
             isinstance(e, dict) and isinstance(e.get("name"), str) and e.get("name")
             and isinstance(e.get("command"), str) and e.get("command") for e in v):
         return None
+    # Names must be unique: results are matched back to declarations by name,
+    # so a duplicate could let a green record stand in for a red one.
+    if len({e["name"] for e in v}) != len(v):
+        return None
     return [{"name": e["name"], "command": e["command"]} for e in v]
 
 
@@ -858,7 +864,7 @@ def require_ci_opt_in(label, not_declared):
         done("local", not_declared(src))
     extra = gate_list(proj.get("local_only_gates"))
     if extra is None:
-        done("local", "%s: integration_gate.local_only_gates in %s is malformed (need a list of {name, command}); ran the full local suite" % (label, src))
+        done("local", "%s: integration_gate.local_only_gates in %s is malformed (need a list of {name, command} with unique names); ran the full local suite" % (label, src))
     # Divergence: the state.json copy, where present, must match the project.
     diffs = []
     if "ci_covers_full_suite" in st and st.get("ci_covers_full_suite") is not (proj.get("ci_covers_full_suite") is True):
