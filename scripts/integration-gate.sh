@@ -53,9 +53,9 @@
 #                   worktree. ci confirms `gh pr checks` is fully green on the
 #                   worktree's exact HEAD instead, and falls back to local (with
 #                   the reason recorded) whenever CI cannot stand in for it:
-#                   a --final gate without the project opt-in below, a merge
-#                   commit since --since-ref, no known PR, no gh, or no checks
-#                   reported on the head commit.
+#                   a --final or post-merge gate without the project opt-in
+#                   below, no known PR, no gh, or no checks reported on the
+#                   head commit.
 #   --final         this is the final/terminal gate. It runs the full local
 #                   suite unless the PROJECT declares ci_covers_full_suite: true
 #                   (its CI runs that same full suite) in the ```json
@@ -78,8 +78,17 @@
 #   --project-context <path>  the project file to read those settings from.
 #                   Default: project-context.md as committed on --base-ref.
 #   --since-ref   <git ref>    the commit the previous integration gate verified.
-#                   A merge commit in since-ref..HEAD forces the local suite (the
-#                   first gate after merging main). Unresolvable => local.
+#                   A merge commit in since-ref..HEAD makes this a post-merge
+#                   gate (the first gate after merging main), and so does an
+#                   unresolvable ref, since a merge cannot be ruled out.
+#   --post-merge    this gate follows a merge of the base branch, whatever
+#                   --since-ref shows (use it when there is no earlier gate).
+#                   A post-merge gate runs the full local suite unless the
+#                   project declares ci_covers_full_suite: true, exactly as
+#                   for --final above: then --gate-mode ci may decide it on
+#                   the exact head, every local_only_gates entry still runs
+#                   locally, and the settings come from the project file,
+#                   never state.json (a differing copy forces local) (#170).
 #   --pr          <number|url> the pull request whose checks to read. Default:
 #                   state.json#git.pr_number.
 #   --repo        <OWNER/REPO> passed to gh as -R. Default: state.json#git.github_repo.
@@ -136,6 +145,7 @@ RUN_DIR=""
 OUT=""
 REQ_GATE_MODE="local"
 REQ_FINAL=0
+REQ_POST_MERGE=0
 REQ_SINCE_REF=""
 REQ_PR=""
 REQ_REPO=""
@@ -147,6 +157,7 @@ CI_NO_CHECKS_GRACE=300
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --final)             REQ_FINAL=1; shift; continue ;;
+    --post-merge)        REQ_POST_MERGE=1; shift; continue ;;
   esac
   if [ "$#" -lt 2 ]; then
     echo "integration-gate: flag $1 needs a value" >&2
@@ -633,11 +644,11 @@ PY
   # after `gh pr checks`, so the checks read belong to exactly this commit.
   MODE_JSON="$(python3 - "$REQ_GATE_MODE" "$REQ_WORKTREE_PATH" "$REQ_SINCE_REF" \
     "$REQ_FINAL" "$REQ_PR" "$REQ_REPO" "$STATE_JSON" "$CI_TIMEOUT" "$CI_POLL" \
-    "$CI_NO_CHECKS_GRACE" "$GATE_OUT_DIR" "$REQ_BASE_REF" "$REQ_PROJECT_CONTEXT" <<'PY'
-import json, os, shutil, subprocess, sys, time
+    "$CI_NO_CHECKS_GRACE" "$GATE_OUT_DIR" "$REQ_BASE_REF" "$REQ_PROJECT_CONTEXT" "$REQ_POST_MERGE" <<'PY'
+import json, os, re, shutil, subprocess, sys, time
 
 (requested, worktree, since_ref, final, pr, repo, state_path,
- timeout_s, poll_s, grace_s, outdir, base_ref, project_context) = sys.argv[1:14]
+ timeout_s, poll_s, grace_s, outdir, base_ref, project_context, post_merge) = sys.argv[1:15]
 timeout_s, poll_s, grace_s = int(timeout_s), max(int(poll_s), 1), int(grace_s)
 res = {"mode": "local", "requested": requested, "reason": "", "ci": None, "gate": None,
        "final": final == "1", "local_only": []}
@@ -777,101 +788,116 @@ def final_ci_veto():
         return out("gh_error", "the CI read failed: %s" % e)
 
 
+# ── The project CI opt-in (#92 final gate, #170 post-merge gate) ──
+# A final or post-merge gate runs the full local suite unless the project
+# declares that its CI runs that same full suite (integration_gate.
+# ci_covers_full_suite: true). Then CI may stand in, with the same exact-head
+# and pending-is-not-pass rules, and any local_only_gates (tests that need
+# Docker, secrets or hardware on this host) still run here.
+#
+# The opt-in and the local-only list are read from the project file, never
+# from state.json: the Conductor writes state.json, so a run could
+# otherwise shorten the list or flip the opt-in and skip a check. The project
+# file is --project-context when the caller (the Delegate) names one, else
+# project-context.md as committed on --base-ref, which the run branch cannot
+# change. Its ```json integration_gate``` block holds the settings. If
+# state.json carries its own ci_covers_full_suite or local_only_gates and
+# either differs, the gate runs local (other keys such as cadence are not
+# compared: they do not decide what this gate checks).
+def project_block():
+    """-> (cfg or None, source label, error or "")."""
+    if project_context:
+        label = project_context
+        try:
+            with open(project_context) as fh:
+                text = fh.read()
+        except OSError as e:
+            return None, label, "cannot read %s: %s" % (label, e)
+    else:
+        label = "%s:project-context.md" % base_ref
+        r = git("show", "%s:project-context.md" % base_ref)
+        if r.returncode != 0:
+            return None, label, ""
+        text = r.stdout
+    m = re.search(r"^```json[ \t]+integration_gate[ \t]*\n(.*?)^```", text, re.S | re.M)
+    if not m:
+        return None, label, ""
+    try:
+        cfg = json.loads(m.group(1))
+        if not isinstance(cfg, dict):
+            raise ValueError("not an object")
+    except Exception as e:
+        return None, label, "its integration_gate block is not a JSON object (%s)" % e
+    return cfg, label, ""
+
+
+def gate_list(v):
+    if v is None:
+        return []
+    if not isinstance(v, list) or not all(
+            isinstance(e, dict) and isinstance(e.get("name"), str) and e.get("name")
+            and isinstance(e.get("command"), str) and e.get("command") for e in v):
+        return None
+    # Names must be unique: results are matched back to declarations by name,
+    # so a duplicate could let a green record stand in for a red one.
+    if len({e["name"] for e in v}) != len(v):
+        return None
+    return [{"name": e["name"], "command": e["command"]} for e in v]
+
+
+def require_ci_opt_in(label, not_declared):
+    """Return only when the project file opts in to CI for this gate, after
+    recording its local-only gates in res; otherwise done("local", why).
+    label starts every failure reason; not_declared(src) is the whole reason
+    when the project has not opted in."""
+    proj, src, perr = project_block()
+    try:
+        with open(state_path) as fh:
+            st = (json.load(fh) or {}).get("integration_gate") or {}
+    except Exception:
+        st = {}
+    if perr:
+        done("local", "%s: the project file %s is unusable (%s); ran the full local suite" % (label, src, perr))
+    if proj is None:
+        if st.get("ci_covers_full_suite") is True or st.get("local_only_gates"):
+            done("local", "%s: state.json declares integration_gate settings but the project file (%s) has no integration_gate block; ran the full local suite" % (label, src))
+        done("local", not_declared(src))
+    # An absent key means no local-only gates; an explicit null is malformed.
+    extra = None if ("local_only_gates" in proj and proj["local_only_gates"] is None) \
+        else gate_list(proj.get("local_only_gates"))
+    if extra is None:
+        done("local", "%s: integration_gate.local_only_gates in %s is malformed (need a list of {name, command} with unique names); ran the full local suite" % (label, src))
+    # Divergence: the state.json copy, where present, must match the project.
+    diffs = []
+    if "ci_covers_full_suite" in st and st.get("ci_covers_full_suite") is not (proj.get("ci_covers_full_suite") is True):
+        diffs.append("ci_covers_full_suite is %s in state.json but %s in the project file"
+                     % (json.dumps(st.get("ci_covers_full_suite")), json.dumps(proj.get("ci_covers_full_suite") is True)))
+    if "local_only_gates" in st:
+        st_list = gate_list(st.get("local_only_gates"))
+        if st_list is None:
+            diffs.append("state.json local_only_gates is malformed")
+        else:
+            key = lambda e: (e["name"], e["command"])
+            missing = [e["name"] for e in extra if key(e) not in {key(x) for x in st_list}]
+            added = [e["name"] for e in st_list if key(e) not in {key(x) for x in extra}]
+            if missing:
+                diffs.append("state.json is missing local-only gate(s): %s" % ", ".join(missing))
+            if added:
+                diffs.append("state.json adds local-only gate(s) the project does not declare: %s" % ", ".join(added))
+    if diffs:
+        done("local", "%s: state.json integration_gate differs from the project file %s (%s); ran the full local suite" % (label, src, "; ".join(diffs)))
+    if proj.get("ci_covers_full_suite") is not True:
+        done("local", not_declared(src))
+    res["local_only"] = extra
+    res["project_source"] = src
+
+
 try:
     if requested != "ci":
         done("local", "local mode requested")
     final_ci = False
     if final == "1":
-        # The final gate runs the full local suite unless the project declares
-        # that its CI runs that same full suite (integration_gate.
-        # ci_covers_full_suite: true). Then CI may stand in, with the same
-        # exact-head and pending-is-not-pass rules, and any local_only_gates
-        # (tests that need Docker, secrets or hardware on this host) still run
-        # here. Every other local fallback below still applies.
-        #
-        # The opt-in and the local-only list are read from the project file,
-        # never from the run's state.json: the Conductor writes
-        # state.json, so a run could otherwise shorten the list or flip the
-        # opt-in and skip a check. The project file is --project-context when
-        # the caller (the Delegate) names one, else project-context.md as
-        # committed on --base-ref, which the run branch cannot change. Its
-        # ```json integration_gate``` block holds the settings. If state.json
-        # carries its own copy and that copy differs, the gate runs local.
-        import re as _re
-
-        def project_block():
-            """-> (cfg or None, source label, error or "")."""
-            if project_context:
-                label = project_context
-                try:
-                    with open(project_context) as fh:
-                        text = fh.read()
-                except OSError as e:
-                    return None, label, "cannot read %s: %s" % (label, e)
-            else:
-                label = "%s:project-context.md" % base_ref
-                r = git("show", "%s:project-context.md" % base_ref)
-                if r.returncode != 0:
-                    return None, label, ""
-                text = r.stdout
-            m = _re.search(r"^```json[ \t]+integration_gate[ \t]*\n(.*?)^```", text, _re.S | _re.M)
-            if not m:
-                return None, label, ""
-            try:
-                cfg = json.loads(m.group(1))
-                if not isinstance(cfg, dict):
-                    raise ValueError("not an object")
-            except Exception as e:
-                return None, label, "its integration_gate block is not a JSON object (%s)" % e
-            return cfg, label, ""
-
-        def gate_list(v):
-            if v is None:
-                return []
-            if not isinstance(v, list) or not all(
-                    isinstance(e, dict) and isinstance(e.get("name"), str) and e.get("name")
-                    and isinstance(e.get("command"), str) and e.get("command") for e in v):
-                return None
-            return [{"name": e["name"], "command": e["command"]} for e in v]
-
-        proj, src, perr = project_block()
-        try:
-            with open(state_path) as fh:
-                st = (json.load(fh) or {}).get("integration_gate") or {}
-        except Exception:
-            st = {}
-        if perr:
-            done("local", "final gate: the project file %s is unusable (%s); ran the full local suite" % (src, perr))
-        if proj is None:
-            if st.get("ci_covers_full_suite") is True or st.get("local_only_gates"):
-                done("local", "final gate: state.json declares integration_gate settings but the project file (%s) has no integration_gate block; ran the full local suite" % src)
-            done("local", "final gate: the full local suite runs at the final gate (the project has not declared integration_gate.ci_covers_full_suite in %s)" % src)
-        extra = gate_list(proj.get("local_only_gates"))
-        if extra is None:
-            done("local", "final gate: integration_gate.local_only_gates in %s is malformed (need a list of {name, command}); ran the full local suite" % src)
-        # Divergence: state.json's copy, where present, must match the project.
-        diffs = []
-        if "ci_covers_full_suite" in st and st.get("ci_covers_full_suite") is not (proj.get("ci_covers_full_suite") is True):
-            diffs.append("ci_covers_full_suite is %s in state.json but %s in the project file"
-                         % (json.dumps(st.get("ci_covers_full_suite")), json.dumps(proj.get("ci_covers_full_suite") is True)))
-        if "local_only_gates" in st:
-            st_list = gate_list(st.get("local_only_gates"))
-            if st_list is None:
-                diffs.append("state.json local_only_gates is malformed")
-            else:
-                key = lambda e: (e["name"], e["command"])
-                missing = [e["name"] for e in extra if key(e) not in {key(x) for x in st_list}]
-                added = [e["name"] for e in st_list if key(e) not in {key(x) for x in extra}]
-                if missing:
-                    diffs.append("state.json is missing local-only gate(s): %s" % ", ".join(missing))
-                if added:
-                    diffs.append("state.json adds local-only gate(s) the project does not declare: %s" % ", ".join(added))
-        if diffs:
-            done("local", "final gate: state.json integration_gate differs from the project file %s (%s); ran the full local suite" % (src, "; ".join(diffs)))
-        if proj.get("ci_covers_full_suite") is not True:
-            done("local", "final gate: the full local suite runs at the final gate (the project has not declared integration_gate.ci_covers_full_suite in %s)" % src)
-        res["local_only"] = extra
-        res["project_source"] = src
+        require_ci_opt_in("final gate", lambda src: "final gate: the full local suite runs at the final gate (the project has not declared integration_gate.ci_covers_full_suite in %s)" % src)
         final_ci = True
 
     if not pr or not repo:
@@ -885,14 +911,24 @@ try:
     if not pr:
         done("local", "no pull request known (no --pr and no state.json git.pr_number), so CI cannot stand in; ran the local suite")
 
+    # Post-merge gate: a merge commit in since-ref..HEAD, an unresolvable
+    # since-ref (a merge cannot be ruled out), or --post-merge. It runs the
+    # full local suite unless the project opts in to CI as for the final gate
+    # (#170: a project whose suite runs only in CI had no evidence at all here).
+    merge_why, merge_local = "", ""
     if since_ref:
         merges = git("rev-list", "--merges", "%s..HEAD" % since_ref)
         if merges.returncode != 0:
-            done("local", "--since-ref %s is not resolvable, so a merge since the last gate cannot be ruled out; ran the local suite" % since_ref)
-        found = merges.stdout.split()
-        if found:
-            done("local", "merge commit(s) since the last gate (%s): the first gate after a merge runs the full local suite"
-                 % ", ".join(s[:12] for s in found))
+            merge_why = "--since-ref %s is not resolvable, so a merge since the last gate cannot be ruled out" % since_ref
+            merge_local = "%s; ran the local suite" % merge_why
+        elif merges.stdout.split():
+            merge_why = "merge commit(s) since the last gate (%s)" % ", ".join(s[:12] for s in merges.stdout.split())
+            merge_local = "%s: the first gate after a merge runs the full local suite" % merge_why
+    if not merge_why and post_merge == "1":
+        merge_why = "post-merge gate (--post-merge)"
+        merge_local = "%s: the first gate after a merge runs the full local suite" % merge_why
+    if merge_why and not final_ci:
+        require_ci_opt_in(merge_why, lambda src: "%s (the project has not declared integration_gate.ci_covers_full_suite in %s)" % (merge_local, src))
 
     gh = shutil.which("gh")
     if gh is None:
@@ -1015,9 +1051,13 @@ try:
               "failed": "CI red on the exact head commit (re-run with --gate-mode local if the failure needs local diagnosis)",
               "not_pushed": "the worktree HEAD is not on the PR branch at origin, so CI cannot have run on it: push the gate first (pr-delivery.sh push --gate)"}
     reason = reason.get(status, "CI did not finish on the head commit before the deadline (%s): pending is not a pass" % status)
+    local_only_names = ", ".join(e["name"] for e in res["local_only"]) or "none"
     if final_ci:
-        reason = "final gate on CI (integration_gate.ci_covers_full_suite: true in %s; local-only gates run here: %s): %s" % (
-            res.get("project_source", "?"), ", ".join(e["name"] for e in res["local_only"]) or "none", reason)
+        reason = "final gate on CI (integration_gate.ci_covers_full_suite: true in %s; local-only gates run here: %s%s): %s" % (
+            res.get("project_source", "?"), local_only_names, "; " + merge_why if merge_why else "", reason)
+    elif merge_why:
+        reason = "post-merge gate on CI (%s; integration_gate.ci_covers_full_suite: true in %s; local-only gates run here: %s): %s" % (
+            merge_why, res.get("project_source", "?"), local_only_names, reason)
     done("ci", reason)
 except SystemExit:
     raise
@@ -1047,7 +1087,7 @@ except Exception:
     GATE_RESULTS_JSON="$(python3 -c 'import json,sys; g=json.loads(sys.argv[1])["gate"]; assert isinstance(g, dict); print(json.dumps([g]))' "$MODE_JSON" 2>/dev/null \
       || echo '[{"name": "ci", "command": "gh pr checks", "exit_code_branch": 2, "result": "red", "ci_status": "unreadable"}]')"
     CANON_GATES_JSON='{"gates": [], "canonical_source": "ci"}'
-    # A CI-mode final gate still runs the project's local-only gates here.
+    # A CI-mode final or post-merge gate still runs the project's local-only gates here.
     LOCAL_ONLY_JSON="$(python3 -c 'import json,sys; print(json.dumps({"gates": json.loads(sys.argv[1]).get("local_only") or []}))' "$MODE_JSON" 2>/dev/null || echo '{"gates": []}')"
     case "$LOCAL_ONLY_JSON" in
       '{"gates": []}') ;;

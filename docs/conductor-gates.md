@@ -137,8 +137,8 @@ and the Envoy's whole-PR pass, not from the gates (Novadiem-Studio/bureau#92). S
    every `every_n_prompts` (default 4).
 3. **Always add an integration checkpoint** right after merging the base branch into the run
    branch (`gate-point: post-merge`), and for the final gate before close-out
-   (`gate-point: final`). A post-merge gate always runs the full local suite. The final gate
-   does too, unless the project declares that its CI runs the same full suite (below).
+   (`gate-point: final`). Both run the full local suite, unless the project declares that its
+   CI runs the same full suite (below).
 4. **Between gates, back up; CI runs at the gate (#167).** On a GitHub-delivered run, push each
    accepted prompt with `pr-delivery.sh push --run-dir "$RUN_DIR"`. That puts it at
    `refs/bureau-backup/<branch>` on origin, off the machine, without touching the PR branch, so
@@ -152,17 +152,21 @@ and the Envoy's whole-PR pass, not from the gates (Novadiem-Studio/bureau#92). S
 
 The Delegate picks the gate mode, not you. A routine phase or interval gate on a gate-pushed commit
 with CI runs in CI mode: `gh pr checks` fully green on the exact head SHA, polled with a
-deadline, pending treated as wait. The full local suite runs for `post-merge` gates, when the
-repo has no CI or no PR, and when CI is red in a way that needs local diagnosis. The `final`
-gate runs it too, unless the project's own file declares `ci_covers_full_suite: true` in the
+deadline, pending treated as wait. The full local suite runs when the repo has no CI or no PR,
+and when CI is red in a way that needs local diagnosis. The `post-merge` and `final` gates run it
+too, unless the project's own file declares `ci_covers_full_suite: true` in the
 ` ```json integration_gate``` ` block of `project-context.md`: CI runs the identical full suite (rheo-stream's CI runs it sharded in
-about 5 minutes on Linux, the production OS, against 35-55 minutes locally). Then the final gate
+about 5 minutes on Linux, the production OS, against 35-55 minutes locally). Then those gates
 may run in CI mode on the exact head SHA, and each `local_only_gates` entry (tests that need
-Docker, secrets or hardware on the host) still runs locally. Default off, so a project keeps the
-local final gate until it opts in. The gate reads these two settings from the project file as
+Docker, secrets or hardware on the host) still runs locally. A project whose suite runs only in
+CI (bureau-manifold: Postgres in CI, none on the host, no local runner) needs this, or its
+post-merge gates have nothing to run and produce no evidence (#170). Default off, so a project
+keeps the local post-merge and final gates until it opts in. The script treats a gate as
+post-merge when `--post-merge` is passed, when `since-ref..HEAD` holds a merge commit, or when
+`--since-ref` does not resolve. The gate reads these two settings from the project file as
 committed on the base branch, never from the run's `state.json`, which you write: a run must not
-be able to shorten its own final gate. If `state.json#integration_gate` differs from the project
-file (a missing local-only gate, a flipped opt-in), the final gate runs the full local suite and
+be able to shorten its own gates. If `state.json#integration_gate` differs from the project
+file (a missing local-only gate, a flipped opt-in), the gate runs the full local suite and
 records why. A `--gate-mode ci --final` gate that runs the local suite also reads the head's CI
 once, without waiting, as an extra red-only veto (`ci-final-veto` gate): a red, pending, missing
 or unreadable CI result fails the final gate even when the local suite is green (#149).
