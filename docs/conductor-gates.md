@@ -165,7 +165,12 @@ keeps the local post-merge and final gates until it opts in. The script treats a
 post-merge when `--post-merge` is passed, when `since-ref..HEAD` holds a merge commit, or when
 `--since-ref` does not resolve. The gate reads these two settings from the project file as
 committed on the base branch, never from the run's `state.json`, which you write: a run must not
-be able to shorten its own gates. If `state.json#integration_gate` differs from the project
+be able to shorten its own gates. Because `--base-ref` comes from the Conductor's return block,
+the opt-in counts only when that commit is already on the integration branch, which is the pull
+request's base branch as `gh` reports it (`state.json#git.base_branch` must agree): an ancestor
+of `origin/<base>`, and that ref neither the run's own branch nor at or above HEAD. A base ref on
+the run branch, a `--project-context` inside the worktree, or no PR runs the full local suite and
+says why (#172). If `state.json#integration_gate` differs from the project
 file (a missing local-only gate, a flipped opt-in), the gate runs the full local suite and
 records why. A `--gate-mode ci --final` gate that runs the local suite also reads the head's CI
 once, without waiting, as an extra red-only veto (`ci-final-veto` gate): a red, pending, missing

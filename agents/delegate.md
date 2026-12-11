@@ -312,7 +312,10 @@ For each return from the Conductor, parse the CONDUCTOR-RETURN block (schema in
      unless the project file declares `ci_covers_full_suite: true`, and then still runs each
      `local_only_gates` entry locally; `final_gate` and `gate_mode_reason` record which. It reads
      those settings from `project-context.md` as committed on `--base-ref`, never from
-     `state.json`; pass `--project-context <path>` when the project file lives outside the
+     `state.json`, and trusts them only when that commit is already on the PR's base branch
+     as `gh` reports it (`origin/<base>`; `state.json#git.base_branch` must agree). A return
+     block whose `base-ref` sits on the run branch gets the local suite, with the reason in
+     `gate_mode_reason` (#172). Pass `--project-context <path>` when the project file lives outside the
      target repo (for example a parent workspace). A `state.json` copy that differs from the
      project file makes it run local. When it runs local it still reads the head's CI once as
      a `ci-final-veto` gate, red unless no check on that exact head failed or is pending and

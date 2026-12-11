@@ -57,7 +57,8 @@ For each relevant repo / sub-app:
 > The source of truth for the integration gate. Commit this file on the integration branch:
 > the final and post-merge gates read this block from the copy committed there
 > (`integration-gate.sh --final` / `--post-merge`), never from a run's `state.json`, so a run
-> cannot change what its own gates check. The Conductor copies it into
+> cannot change what its own gates check (and only when `--base-ref` is already on the
+> integration branch, #172). The Conductor copies it into
 > `state.json#integration_gate`; if that copy's `ci_covers_full_suite` or `local_only_gates`
 > ever differs, those gates run the full local suite. Rules:
 > `docs/conductor-gates.md § Integration checkpoint cadence (build runs)`.

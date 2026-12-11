@@ -35,7 +35,7 @@ command: |
   git -C "$W" checkout -q feat; git -C "$W" merge -q --no-edit main
   pc "$TMP/pc-off.md" "$OFF"
   # Fake gh: the PR head is the worktree HEAD; every check passed, pending when $FK/pending exists.
-  printf '#!/bin/sh\ncase "$1 $2" in\n  "pr view") git -C "%s" rev-parse HEAD; exit 0 ;;\n  "pr checks")\n    b=pass; [ -f "%s/pending" ] && b=pending\n    echo "[{\\"name\\":\\"tests\\",\\"bucket\\":\\"$b\\",\\"state\\":\\"X\\",\\"workflow\\":\\"ci\\",\\"link\\":\\"\\"}]"; exit 0 ;;\nesac\nexit 1\n' "$W" "$FK" > "$BIN/gh"
+  printf '#!/bin/sh\ncase "$1 $2" in\n  "pr view") case "$*" in *baseRefName*) echo main ;; *) git -C "%s" rev-parse HEAD ;; esac; exit 0 ;;\n  "pr checks")\n    b=pass; [ -f "%s/pending" ] && b=pending\n    echo "[{\\"name\\":\\"tests\\",\\"bucket\\":\\"$b\\",\\"state\\":\\"X\\",\\"workflow\\":\\"ci\\",\\"link\\":\\"\\"}]"; exit 0 ;;\nesac\nexit 1\n' "$W" "$FK" > "$BIN/gh"
   chmod +x "$BIN/gh"
   GIT='"git":{"pr_number":7,"github_repo":"o/r"}'
   printf '{"scope":{},%s}\n' "$GIT" > "$TMP/st-none.json"

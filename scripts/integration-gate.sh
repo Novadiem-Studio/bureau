@@ -76,7 +76,13 @@
 #                   too (head_moved, issue #154 item 2). The record keeps at
 #                   most 20 failed and 20 pending names, with the full counts.
 #   --project-context <path>  the project file to read those settings from.
-#                   Default: project-context.md as committed on --base-ref.
+#                   Default: project-context.md as committed on --base-ref,
+#                   trusted only when that commit is already on the PR base
+#                   branch as gh reports it (an ancestor of origin/<base>;
+#                   state.json git.base_branch must agree; that ref must not be
+#                   the worktree branch or at or above HEAD). A path given
+#                   here must lie outside the worktree. Otherwise the gate
+#                   runs local and says why (#172).
 #   --since-ref   <git ref>    the commit the previous integration gate verified.
 #                   A merge commit in since-ref..HEAD makes this a post-merge
 #                   gate (the first gate after merging main), and so does an
@@ -845,6 +851,59 @@ def gate_list(v):
     return [{"name": e["name"], "command": e["command"]} for e in v]
 
 
+def base_on_integration_branch():
+    """-> "" when the --base-ref commit is already on the integration branch,
+    else why not (#172). The opt-in is read from the project file at --base-ref
+    on the promise that the run branch cannot change it, but --base-ref comes
+    from the Conductor, and so does state.json. So the integration branch is
+    the base branch of the pull request as GitHub reports it (CI mode needs
+    that PR anyway), not a name the run wrote. state.json git.base_branch, when
+    set, must agree with it. The --base-ref commit must be an ancestor of
+    origin/<base> (the local <base> only when there is no origin copy), and
+    that ref must not be the branch this worktree is on or sit at or above
+    HEAD: a ref the run can point at its own commits proves nothing."""
+    p, rp = pr, repo
+    try:
+        with open(state_path) as fh:
+            g = (json.load(fh) or {}).get("git") or {}
+    except Exception:
+        g = {}
+    p = p or ("" if g.get("pr_number") in (None, "") else str(g.get("pr_number")))
+    rp = rp or (g.get("github_repo") or "")
+    if not p:
+        return "no pull request is known, so its base branch cannot name the integration branch"
+    gh_bin = shutil.which("gh")
+    if gh_bin is None:
+        return "gh is not on PATH, so the base branch of the pull request cannot be read"
+    try:
+        r = subprocess.run([gh_bin, "pr", "view", p] + (["-R", rp] if rp else [])
+                           + ["--json", "baseRefName", "-q", ".baseRefName"],
+                           cwd=worktree, capture_output=True, text=True, timeout=120)
+    except Exception as e:
+        return "reading the base branch of the pull request failed (%s)" % e
+    b = r.stdout.strip()
+    if r.returncode != 0 or not b or len(b.split()) != 1:
+        return "the base branch of the pull request could not be read (%s)" % ((r.stderr or r.stdout).strip()[:200] or "empty")
+    sb = g.get("base_branch")
+    if sb and sb != b:
+        return "state.json git.base_branch is %s but the pull request base is %s" % (sb, b)
+    cur = git("symbolic-ref", "--quiet", "--short", "HEAD")
+    if cur.returncode == 0 and cur.stdout.strip() == b:
+        return "the integration branch %s is the branch this worktree is on" % b
+    ref = ""
+    for cand in ("refs/remotes/origin/" + b, "refs/heads/" + b):
+        if git("rev-parse", "--verify", "--quiet", cand + "^{commit}").returncode == 0:
+            ref = cand
+            break
+    if not ref:
+        return "the integration branch %s is not in the worktree (no origin/%s or local %s)" % (b, b, b)
+    if git("merge-base", "--is-ancestor", "HEAD", ref).returncode == 0:
+        return "%s is at or above the worktree HEAD, so it holds the run commits" % ref
+    if git("merge-base", "--is-ancestor", base_ref, ref).returncode != 0:
+        return "--base-ref %s is not on the integration branch %s (a commit only on the run branch, or not pushed there yet)" % (base_ref, ref)
+    return ""
+
+
 def require_ci_opt_in(label, not_declared):
     """Return only when the project file opts in to CI for this gate, after
     recording its local-only gates in res; otherwise done("local", why).
@@ -888,6 +947,14 @@ def require_ci_opt_in(label, not_declared):
         done("local", "%s: state.json integration_gate differs from the project file %s (%s); ran the full local suite" % (label, src, "; ".join(diffs)))
     if proj.get("ci_covers_full_suite") is not True:
         done("local", not_declared(src))
+    if project_context:
+        wt = os.path.realpath(worktree)
+        if os.path.realpath(project_context).startswith(wt + os.sep):
+            done("local", "%s: --project-context %s is inside the worktree, which the run branch writes; ran the full local suite" % (label, project_context))
+    else:
+        why = base_on_integration_branch()
+        if why:
+            done("local", "%s: the CI opt-in in %s cannot be trusted (%s); ran the full local suite" % (label, src, why))
     res["local_only"] = extra
     res["project_source"] = src
 
