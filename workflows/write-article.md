@@ -44,8 +44,12 @@ script (`scripts/model-pass.sh`) plus a cross-repo publish into devweb. It borro
   researched draft or source text the brief measures against, not the whole input file with its
   source list), logs the base count and the floor and ceiling to `RUN_DIR/log.md`, and passes
   those same numbers in every Scribe and Counselor spawn from step 3 on. Never re-derive the band
-  in a later spawn, and check the final version against the logged ceiling with `wc -w` before
-  step 12. (Two Dec 10 Conductors miscounted the band and a third of the run had to be trimmed.)
+  in a later spawn. Before step 12, check the latest version against **both** logged bounds with
+  `wc -w`; if it falls outside the band, spawn one Scribe revise step (a new `NN-trim.md` or
+  `NN-expand.md` version) that cuts or adds only enough to land inside it, keeping every fact,
+  hedge and figure-check correction, and log the before and after counts. Then go on to step
+  12. (On 2026-12-10 one run passed a wrong band to every spawn and needed an extra trim step;
+  another finished about 31% over its input.)
 - Optionally a `RUN_DIR/publish-target.json`. If present, it drives: the category/section enum
   (step 2), allowed MDX components (step 12), and the publish destination — repo path, content
   dir, build command, and live URL (step 14). If absent, the workflow produces `RUN_DIR/article.mdx`
@@ -165,8 +169,8 @@ concerns, then re-run from step 13. A build failure (14b) halts the same way.
 - **Resume after interruption mid-batch.** Any cleared candidate already in `RUN_DIR/passes/` is
   reused — step 8 skips that pass without re-charging the paid call. The workflow re-reads the
   effective config and skips every pass whose candidate exists. Candidate identity is keyed on
-  the pass **`id`** (the skip predicate matches `passes/*-<id>.md`; for memo passes,
-  `memos/[0-9]*-<id>.md`, see step 3a), not on list position `NN`, so
+  the pass **`id`** (the skip predicate matches `passes/[0-9][0-9]-<id>.md`; for memo passes,
+  `memos/[0-9][0-9]-<id>.md`, see step 3a), not on list position `NN`, so
   reordering or disabling a pass in a per-run config between interruption and resume cannot cause
   a paid call to be re-charged.
 - **Per-run config override.** If `RUN_DIR/article-passes.json` exists it replaces
@@ -258,11 +262,13 @@ resume-skip predicate); step 9 reconciles those candidates into the next `versio
      (validated with step 7's guards first — halt and name the file on failure): build the packet
      `RUN_DIR/memos/input-<id>.md` by concatenating `angle.md`, the latest version (the outline),
      and any grounding notes or source material the run was handed, each under a `## <file>`
-     heading; ensure `RUN_DIR/memos/` exists; skip if a numbered memo `memos/[0-9]*-<id>.md`
-     already exists (resume); else run. **The skip glob must start with a digit:** the plain
-     `memos/*-<id>.md` also matches the packet `memos/input-<id>.md` this step has just written,
-     so the paid call is silently skipped (hit on 2026-12-10). In shell:
-     `compgen -G "$RUN_DIR/memos/[0-9]*-<id>.md" >/dev/null && skip`.
+     heading; ensure `RUN_DIR/memos/` exists; skip if a numbered memo `memos/[0-9][0-9]-<id>.md`
+     already exists (resume); else run the pass. **The skip glob is the two-digit `NN` and then
+     the whole id:** the plain `memos/*-<id>.md` also matches the packet `memos/input-<id>.md`
+     this step has just written, so the paid call is silently skipped (hit on 2026-12-10), and a
+     loose `[0-9]*-<id>.md` lets `01-codex-ideas.md` stand in for a pass whose id is `ideas`.
+     In shell: `if compgen -G "$RUN_DIR/memos/[0-9][0-9]-<id>.md" >/dev/null; then` log the skip,
+     `else` run:
      ```
      bash scripts/model-pass.sh <model> "$RUN_DIR/memos/input-<id>.md" \
        "<bureau-root>/<instruction>" "$RUN_DIR/memos/NN-<id>.md" --run-dir "$RUN_DIR" --mode memo
@@ -275,7 +281,7 @@ resume-skip predicate); step 9 reconciles those candidates into the next `versio
 4. **The Scribe** (Draft, **strong**) — reads the outline + the ideas memo → next version `NN-draft.md`
    Writes the full article body end-to-end in the house voice (loads the lite voice rules from
    `~/.claude/CLAUDE.md`). Escalated to **strong** (Opus) — this is the piece's first real prose.
-   Reads every cleared memo `RUN_DIR/memos/[0-9]*-<id>.md` from step 3a (if any; the
+   Reads every cleared memo `RUN_DIR/memos/[0-9][0-9]-<id>.md` from step 3a (if any; the
    `input-<id>.md` packets are not memos) as a source of ideas: adopt what
    sharpens the piece — an angle, a missing section, an objection to answer, a better example, a
    sharper thesis — and decline the rest. **Grounding rule for memo ideas:** an argument or
@@ -293,7 +299,7 @@ resume-skip predicate); step 9 reconciles those candidates into the next `versio
    - 5a. **Action** — skeptic memo (cross-model, standing-authorized, no human stop) → `memos/NN-<id>.md`
      For every enabled pass with `kind: memo` and `stage: after-revise`: the packet is the latest
      version (the revised draft) copied to `RUN_DIR/memos/input-<id>.md`; same resume-skip
-     (`memos/[0-9]*-<id>.md`, never `memos/*-<id>.md`), invocation (`--mode memo`) and
+     (`memos/[0-9][0-9]-<id>.md`, never `memos/*-<id>.md`), invocation (`--mode memo`) and
      partial-failure policy as 3a. The brief
      (`config/passes/skeptic-grok.md`, or the pass's own brief such as
      `config/passes/skeptic-breed-guide.md`) asks the model to argue against the draft: weakest claim,
@@ -345,7 +351,8 @@ resume-skip predicate); step 9 reconciles those candidates into the next `versio
    `kind` `improve` (or absent)** — memo passes belong to 3a / 5a and never run here — where `<id>`
    is its stable `id` and `NN` is the pass's zero-padded position in the list (`01`, `02`, …):
    - **Resume check (keyed on the pass `id`, not list position)** — if a cleared candidate for
-     pass `<id>` already exists in `RUN_DIR/passes/` (match the glob `*-<id>.md`), **skip this
+     pass `<id>` already exists in `RUN_DIR/passes/` (match the glob `[0-9][0-9]-<id>.md`, so a
+     longer id ending in `-<id>` cannot stand in for it), **skip this
      pass** (resume-idempotent — a completed candidate is never re-charged; the file existing
      means it cleared every integrity check). The skip predicate keys on `<id>`, never on `NN`:
      if a per-run config is reordered or a pass disabled between an interruption and the resume,
@@ -368,8 +375,11 @@ resume-skip predicate); step 9 reconciles those candidates into the next `versio
      batch continues with whatever cleared.
 
 9. **The Scribe** (Revise, **strong**, generous integration) — reconcile the cross-model passes + answer the skeptic → next version `NN-reconcile.md`
-   Given the latest `versions/` file (the current draft) + every **cleared** candidate in
-   `RUN_DIR/passes/` (if any) + the skeptic memo(s) from step 5a in `RUN_DIR/memos/` (if any).
+   Given the latest `versions/` file (the current draft) + the cleared candidate in
+   `RUN_DIR/passes/` of every pass the **effective config** enables as `improve` (if any; a
+   candidate left by a pass the config no longer enables stays on disk for audit but is not
+   handed to the Scribe, so a memo-only run is Claude-only here) + the skeptic memo(s) from step
+   5a in `RUN_DIR/memos/` (if any).
    **The skeptic memo first:** for each objection, the Scribe fixes the passage, answers the
    objection in the text where the piece is stronger for it, or declines with one line of why in
    the handoff. A memo-sourced fact, number or example enters the article only when a run input or
