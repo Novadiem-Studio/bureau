@@ -28,6 +28,28 @@ script (`scripts/model-pass.sh`) plus a cross-repo publish into devweb. It borro
   merges); and `stage` — for memo passes, `after-outline` (step 3a, the ideas memo) or
   `after-revise` (step 5a, the skeptic memo); improve passes run at the cross-model stage. The
   default config ships one of each: `grok-ideas`, `grok-skeptic`, `grok`.
+  **A run may use local Codex instead of OpenRouter, and may drop the improve pass.** A pass whose
+  `model` is `codex:<model>` runs the local Codex CLI on Robin's subscription (no OpenRouter
+  spend), and a per-run config with no `improve` pass is a memo-only run: step 8 fires nothing and
+  step 9 is a Claude-only revision that answers the skeptic memo. Pick this when the second model
+  is there for new angles and objections rather than line edits (Robin, 2026-12-10: "Use local
+  codex though, don't use Grok" and "The whole point is it's supposed to offer new angles to write
+  it, not just do mechanical revisions"). Ready-made per-run configs live in
+  `config/article-passes/`; copy one to `RUN_DIR/article-passes.json` before starting.
+  `config/article-passes/codex-memos-breed-guide.json` is the Dec 10 breed guide shape: an ideas
+  memo and a skeptic memo on `codex:gpt-6-astra` with the reader-facing breed guide briefs
+  (`config/passes/ideas-breed-guide.md`, `config/passes/skeptic-breed-guide.md`), no improve pass.
+- Optionally a per-run length band from the brief (for example "within about 25% of the input
+  body"). The Conductor computes it **once**, before step 3, from `wc -w` of the input body (the
+  researched draft or source text the brief measures against, not the whole input file with its
+  source list), logs the base count and the floor and ceiling to `RUN_DIR/log.md`, and passes
+  those same numbers in every Scribe and Counselor spawn from step 3 on. Never re-derive the band
+  in a later spawn. Before step 12, check the latest version against **both** logged bounds with
+  `wc -w`; if it falls outside the band, spawn one Scribe revise step (a new `NN-trim.md` or
+  `NN-expand.md` version) that cuts or adds only enough to land inside it, keeping every fact,
+  hedge and figure-check correction, and log the before and after counts. Then go on to step
+  12. (On 2026-12-10 one run passed a wrong band to every spawn and needed an extra trim step;
+  another finished about 31% over its input.)
 - Optionally a `RUN_DIR/publish-target.json`. If present, it drives: the category/section enum
   (step 2), allowed MDX components (step 12), and the publish destination — repo path, content
   dir, build command, and live URL (step 14). If absent, the workflow produces `RUN_DIR/article.mdx`
@@ -35,10 +57,12 @@ script (`scripts/model-pass.sh`) plus a cross-repo publish into devweb. It borro
   `config/publish-targets/`; copy the relevant one to `RUN_DIR/publish-target.json` before
   starting. `config/publish-targets/devweb.json` covers devweb.org.
 - `RUN_DIR` is set by the Conductor per `docs/run-protocol.md`.
-- The OpenRouter key, supplied as `OPENROUTER_API_KEY` or through `OPENROUTER_KEYSTORE`,
-  consumed by `scripts/model-pass.sh`. The script loud-fails (exit 4) if absent.
+- For `openrouter:` passes, the OpenRouter key, supplied as `OPENROUTER_API_KEY` or through
+  `OPENROUTER_KEYSTORE`, consumed by `scripts/model-pass.sh`. The script loud-fails (exit 4) if
+  absent. `codex:` passes need no key: they need the Codex CLI on `PATH` (or `CODEX_BIN`).
 - Out of scope: any live-web fact-check (figure-grounding is tool-free, against the draft's own
-  cited sources); GPT/Gemini *direct* provider arms (v1 reaches them only via `openrouter:`).
+  cited sources); Gemini and other *direct* provider arms (reached only via `openrouter:`; GPT
+  models are also reachable locally via `codex:`).
 - In scope (standing-authorized): when a publish-target is configured, the workflow publishes live —
   it commits and pushes to `main` automatically once the proofreader clears and the build is green.
   See the Automation policy below. The dev→prod boundary is crossed under Robin's recorded standing
@@ -88,8 +112,8 @@ gates. The only thing that halts a run is a *real problem*, never a preference:
 - **Cross-model spend — standing-authorized.** The memo passes (steps 3a, 5a) and the cross-model
   stage (step 8) fire the configured passes automatically; no per-run `[EXTERNAL-ACTION CHECKPOINT]`. Each call is still logged to
   `RUN_DIR/log.md` with an `[EXTERNAL-ACTION]` line (model, bytes, cost-signal, exit) for audit —
-  the principal pre-authorized the *class* (Grok/OpenRouter passes on his own drafts), every firing
-  is logged. This is how a recurring gated action is automated legitimately; it is NOT an un-gated
+  the principal pre-authorized the *class* (Grok/OpenRouter and local Codex passes on his own
+  drafts), every firing is logged. This is how a recurring gated action is automated legitimately; it is NOT an un-gated
   external action.
 - **Data custody / disclosure — resolved.** (a) Sending pre-publication drafts to OpenRouter/xAI is
   accepted. (b) The published article does **NOT** disclose cross-model editing.
@@ -135,13 +159,18 @@ concerns, then re-run from step 13. A build failure (14b) halts the same way.
 - **A memo pass returns a rewrite instead of a memo.** `model-pass.sh --mode memo` cannot tell
   prose from ideas; the Scribe reads whatever cleared as a source of ideas only and never pastes
   it in. It notes the off-brief output in its handoff so the instruction file can be tightened.
+- **Memo-only run (no improve pass).** A per-run config with only memo passes (for example
+  `config/article-passes/codex-memos-breed-guide.json`) is a supported shape, not a failure: step 7
+  logs an empty improve-pass list, step 8 fires nothing, and step 9 is the Claude-only revision
+  that answers the skeptic memo.
 - **All cross-model passes fail.** The step-8 batch may produce zero candidates (every pass
   errored, was skipped, or failed integrity). Step 9 then runs as a Claude-only final revision of
   the latest version. Every prior version is preserved — `model-pass.sh` writes nothing on failure.
 - **Resume after interruption mid-batch.** Any cleared candidate already in `RUN_DIR/passes/` is
   reused — step 8 skips that pass without re-charging the paid call. The workflow re-reads the
   effective config and skips every pass whose candidate exists. Candidate identity is keyed on
-  the pass **`id`** (the skip predicate matches `*-<id>.md`), not on list position `NN`, so
+  the pass **`id`** (the skip predicate matches `passes/[0-9][0-9]-<id>.md`; for memo passes,
+  `memos/[0-9][0-9]-<id>.md`, see step 3a), not on list position `NN`, so
   reordering or disabling a pass in a per-run config between interruption and resume cannot cause
   a paid call to be re-charged.
 - **Per-run config override.** If `RUN_DIR/article-passes.json` exists it replaces
@@ -233,20 +262,27 @@ resume-skip predicate); step 9 reconciles those candidates into the next `versio
      (validated with step 7's guards first — halt and name the file on failure): build the packet
      `RUN_DIR/memos/input-<id>.md` by concatenating `angle.md`, the latest version (the outline),
      and any grounding notes or source material the run was handed, each under a `## <file>`
-     heading; ensure `RUN_DIR/memos/` exists; skip if `memos/*-<id>.md` already exists (resume);
-     else run
+     heading; ensure `RUN_DIR/memos/` exists; skip if a numbered memo `memos/[0-9][0-9]-<id>.md`
+     already exists (resume); else run the pass. **The skip glob is the two-digit `NN` and then
+     the whole id:** the plain `memos/*-<id>.md` also matches the packet `memos/input-<id>.md`
+     this step has just written, so the paid call is silently skipped (hit on 2026-12-10), and a
+     loose `[0-9]*-<id>.md` lets `01-codex-ideas.md` stand in for a pass whose id is `ideas`.
+     In shell: `if compgen -G "$RUN_DIR/memos/[0-9][0-9]-<id>.md" >/dev/null; then` log the skip,
+     `else` run:
      ```
      bash scripts/model-pass.sh <model> "$RUN_DIR/memos/input-<id>.md" \
        "<bureau-root>/<instruction>" "$RUN_DIR/memos/NN-<id>.md" --run-dir "$RUN_DIR" --mode memo
      ```
      On non-zero exit log and continue (a memo is an input, not a gate). This is where a second
      model gets real room: it sees the plan before any prose exists and is briefed to disagree,
-     find gaps, and propose sharper angles and examples (`config/passes/ideas-grok.md`).
+     find gaps, and propose sharper angles and examples (`config/passes/ideas-grok.md`, or the
+     brief the pass names, e.g. `config/passes/ideas-breed-guide.md`).
 
 4. **The Scribe** (Draft, **strong**) — reads the outline + the ideas memo → next version `NN-draft.md`
    Writes the full article body end-to-end in the house voice (loads the lite voice rules from
    `~/.claude/CLAUDE.md`). Escalated to **strong** (Opus) — this is the piece's first real prose.
-   Reads every cleared `RUN_DIR/memos/*` from step 3a (if any) as a source of ideas: adopt what
+   Reads every cleared memo `RUN_DIR/memos/[0-9][0-9]-<id>.md` from step 3a (if any; the
+   `input-<id>.md` packets are not memos) as a source of ideas: adopt what
    sharpens the piece — an angle, a missing section, an objection to answer, a better example, a
    sharper thesis — and decline the rest. **Grounding rule for memo ideas:** an argument or
    structural idea may be adopted freely; a fact, number, name or example marked
@@ -262,9 +298,11 @@ resume-skip predicate); step 9 reconciles those candidates into the next `versio
 
    - 5a. **Action** — skeptic memo (cross-model, standing-authorized, no human stop) → `memos/NN-<id>.md`
      For every enabled pass with `kind: memo` and `stage: after-revise`: the packet is the latest
-     version (the revised draft) copied to `RUN_DIR/memos/input-<id>.md`; same resume-skip,
-     invocation (`--mode memo`) and partial-failure policy as 3a. The brief
-     (`config/passes/skeptic-grok.md`) asks the model to argue against the draft: weakest claim,
+     version (the revised draft) copied to `RUN_DIR/memos/input-<id>.md`; same resume-skip
+     (`memos/[0-9][0-9]-<id>.md`, never `memos/*-<id>.md`), invocation (`--mode memo`) and
+     partial-failure policy as 3a. The brief
+     (`config/passes/skeptic-grok.md`, or the pass's own brief such as
+     `config/passes/skeptic-breed-guide.md`) asks the model to argue against the draft: weakest claim,
      hand-waves, expert pushback, what it should have said. The memo is consumed at step 9.
 
 6. **Gate** — figure check (conditional): the Conductor reads the latest version for real numbers
@@ -313,7 +351,8 @@ resume-skip predicate); step 9 reconciles those candidates into the next `versio
    `kind` `improve` (or absent)** — memo passes belong to 3a / 5a and never run here — where `<id>`
    is its stable `id` and `NN` is the pass's zero-padded position in the list (`01`, `02`, …):
    - **Resume check (keyed on the pass `id`, not list position)** — if a cleared candidate for
-     pass `<id>` already exists in `RUN_DIR/passes/` (match the glob `*-<id>.md`), **skip this
+     pass `<id>` already exists in `RUN_DIR/passes/` (match the glob `[0-9][0-9]-<id>.md`, so a
+     longer id ending in `-<id>` cannot stand in for it), **skip this
      pass** (resume-idempotent — a completed candidate is never re-charged; the file existing
      means it cleared every integrity check). The skip predicate keys on `<id>`, never on `NN`:
      if a per-run config is reordered or a pass disabled between an interruption and the resume,
@@ -336,8 +375,11 @@ resume-skip predicate); step 9 reconciles those candidates into the next `versio
      batch continues with whatever cleared.
 
 9. **The Scribe** (Revise, **strong**, generous integration) — reconcile the cross-model passes + answer the skeptic → next version `NN-reconcile.md`
-   Given the latest `versions/` file (the current draft) + every **cleared** candidate in
-   `RUN_DIR/passes/` (if any) + the skeptic memo(s) from step 5a in `RUN_DIR/memos/` (if any).
+   Given the latest `versions/` file (the current draft) + the cleared candidate in
+   `RUN_DIR/passes/` of every pass the **effective config** enables as `improve` (if any; a
+   candidate left by a pass the config no longer enables stays on disk for audit but is not
+   handed to the Scribe, so a memo-only run is Claude-only here) + the skeptic memo(s) from step
+   5a in `RUN_DIR/memos/` (if any).
    **The skeptic memo first:** for each objection, the Scribe fixes the passage, answers the
    objection in the text where the piece is stronger for it, or declines with one line of why in
    the handoff. A memo-sourced fact, number or example enters the article only when a run input or

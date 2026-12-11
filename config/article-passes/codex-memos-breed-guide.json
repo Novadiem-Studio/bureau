@@ -1,0 +1,20 @@
+{
+  "passes": [
+    {
+      "id": "codex-ideas",
+      "kind": "memo",
+      "stage": "after-outline",
+      "model": "codex:gpt-6-astra",
+      "instruction": "config/passes/ideas-breed-guide.md",
+      "enabled": true
+    },
+    {
+      "id": "codex-skeptic",
+      "kind": "memo",
+      "stage": "after-revise",
+      "model": "codex:gpt-6-astra",
+      "instruction": "config/passes/skeptic-breed-guide.md",
+      "enabled": true
+    }
+  ]
+}
