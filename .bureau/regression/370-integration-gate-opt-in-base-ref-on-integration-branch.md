@@ -19,8 +19,9 @@ command: |
   git -C "$W" commit -qam "run opts itself in"
   RUNEDIT=$(git -C "$W" rev-parse HEAD)
   echo c1 > "$W/f.txt"; git -C "$W" add -A; git -C "$W" commit -qm c1
-  # Fake gh: the PR head is the worktree HEAD; its base branch is $TMP/prbase (default main).
-  printf '#!/bin/sh\ncase "$1 $2" in\n  "pr view") case "$*" in *baseRefName*) cat "%s/prbase" 2>/dev/null || echo main ;; *) git -C "%s" rev-parse HEAD ;; esac; exit 0 ;;\n  "pr checks") echo "[{\\"name\\":\\"tests\\",\\"bucket\\":\\"pass\\",\\"state\\":\\"X\\",\\"workflow\\":\\"ci\\",\\"link\\":\\"\\"}]"; exit 0 ;;\nesac\nexit 1\n' "$TMP" "$W" > "$BIN/gh"
+  # Fake gh: the PR head is the worktree HEAD; its base is $TMP/prbase (default main), and the
+  # base tip is that branch as GitHub would see it: origin/<b>, else the local <b> (no remote here).
+  printf '#!/bin/sh\ncase "$1 $2" in\n  "pr view") case "$*" in *baseRef*) b=$(cat "%s/prbase" 2>/dev/null || echo main); t=$(cat "%s/prtip" 2>/dev/null || git -C "%s" rev-parse --verify -q refs/remotes/origin/$b || git -C "%s" rev-parse --verify -q refs/heads/$b || echo 0000000000000000000000000000000000000000); echo "$b $t" ;; *) git -C "%s" rev-parse HEAD ;; esac; exit 0 ;;\n  "pr checks") echo "[{\\"name\\":\\"tests\\",\\"bucket\\":\\"pass\\",\\"state\\":\\"X\\",\\"workflow\\":\\"ci\\",\\"link\\":\\"\\"}]"; exit 0 ;;\nesac\nexit 1\n' "$TMP" "$TMP" "$W" "$W" "$W" > "$BIN/gh"
   chmod +x "$BIN/gh"
   st() { printf '{"scope":{},"git":{"pr_number":%s,"github_repo":"o/r"%s}}\n' "$2" "$3" > "$TMP/$1"; }
   st st-none.json 7 ""
@@ -40,10 +41,10 @@ command: |
   }
   # A: --base-ref HEAD reads the run branch's own opt-in => final gate stays local.
   gate head HEAD st-none.json --final
-  mode head local '^final gate: the CI opt-in in HEAD:project-context.md cannot be trusted \(--base-ref HEAD is not on the integration branch refs/heads/main'
+  mode head local '^final gate: the CI opt-in in HEAD:project-context.md cannot be trusted \(--base-ref HEAD is not on the pull request base main'
   # B: a run commit below HEAD is no better => post-merge gate stays local.
   gate runcommit "$RUNEDIT" st-none.json --post-merge
-  mode runcommit local '^post-merge gate \(--post-merge\): the CI opt-in .*cannot be trusted .*not on the integration branch'
+  mode runcommit local '^post-merge gate \(--post-merge\): the CI opt-in .*cannot be trusted .*not on the pull request base main'
   # C: state.json names a helper branch the run made at HEAD; the PR base (main) decides => local.
   git -C "$W" branch helper HEAD
   gate helper HEAD st-helper.json --final
@@ -51,7 +52,7 @@ command: |
   # C2: even a PR based on a branch at or above HEAD proves nothing => local.
   echo helper > "$TMP/prbase"
   gate helperpr HEAD st-none.json --final
-  mode helperpr local 'refs/heads/helper is at or above the worktree HEAD'
+  mode helperpr local 'the pull request base helper .* is at or above the worktree HEAD'
   # C3: a PR based on the branch the worktree is on => local.
   echo feat > "$TMP/prbase"
   gate selfbase HEAD st-none.json --final
@@ -60,12 +61,12 @@ command: |
   git -C "$W" update-ref refs/remotes/origin/feat HEAD
   git -C "$W" checkout -q --detach
   gate detached HEAD st-none.json --final
-  mode detached local 'refs/remotes/origin/feat is at or above the worktree HEAD'
+  mode detached local 'the pull request base feat .* is at or above the worktree HEAD'
   git -C "$W" checkout -q feat; git -C "$W" update-ref -d refs/remotes/origin/feat
   # D: a PR base the worktree does not have => local.
   echo devel > "$TMP/prbase"
   gate nobranch HEAD st-none.json --final
-  mode nobranch local 'the integration branch devel is not in the worktree'
+  mode nobranch local 'the tip of the pull request base devel .* is not in the worktree'
   rm -f "$TMP/prbase"
   # D2: no PR known => the integration branch cannot be named => local.
   gate nopr HEAD st-nopr.json --final
@@ -73,6 +74,13 @@ command: |
   # D3: a --project-context inside the worktree is the run branch's own file => local.
   gate inwt HEAD st-none.json --final --project-context "$W/project-context.md"
   mode inwt local 'is inside the worktree'
+  # F: a fork. origin is the fork and its main holds the run's own opt-in commit; the PR base
+  # on GitHub (upstream main, still at BASE0) does not => local. Trusting origin/main would pass.
+  git -C "$W" update-ref refs/remotes/origin/main "$RUNEDIT"
+  echo "$BASE0" > "$TMP/prtip"
+  gate fork "$RUNEDIT" st-none.json --final
+  mode fork local 'not on the pull request base main \('"$(printf %.12s "$BASE0")"'\)'
+  rm -f "$TMP/prtip"; git -C "$W" update-ref -d refs/remotes/origin/main
   # E: once the opt-in lands on main and the run merges main, a base-ref on main is trusted => CI.
   git -C "$W" checkout -q main
   printf '# Project Context\n\n%s\n' "$ON" > "$W/project-context.md"
@@ -86,11 +94,11 @@ command: |
   # E2: origin/main is used before a local main. A commit only on the local main (not pushed) is refused.
   git -C "$W" update-ref refs/remotes/origin/main "$BASE0"
   gate unpushed "$BASE1" st-none.json --final
-  mode unpushed local 'not on the integration branch refs/remotes/origin/main .*not pushed there yet'
+  mode unpushed local 'not on the pull request base main .*not pushed there yet'
   git -C "$W" update-ref refs/remotes/origin/main "$BASE1"
   gate onorigin "$BASE1" st-none.json --final
   mode onorigin ci '^final gate on CI'
   echo PASS
-expected: exit 0; stdout "PASS". The CI opt-in is read from project-context.md at --base-ref, and --base-ref and state.json both come from the Conductor, so the gate first checks that the commit is already on the integration branch. That branch is the pull request's base as gh reports it; state.json git.base_branch, when set, must match it. The commit must be an ancestor of origin/<base> (the local <base> only when origin has none), and that ref must be neither the branch the worktree is on nor at or above HEAD. A - --base-ref HEAD on a run that wrote its own opt-in keeps the final gate local. B - a run commit below HEAD keeps a post-merge gate local. C - a helper branch named in state.json disagrees with the PR base and stays local; C2 - a PR base at or above HEAD stays local; C3 - a PR base that is the worktree's own branch stays local; C4 - on a detached HEAD with the run branch on origin, the tip guard still refuses it. D - a PR base missing from the worktree, D2 - no PR, and D3 - a --project-context inside the worktree all stay local. E - once main carries the opt-in and the run has merged it, a base-ref on main lets the final and post-merge gates run on CI. E2 - origin/main is preferred to the local main, so a commit only on the local main is refused with a "not pushed there yet" reason, and is trusted once origin/main has it. MUTATION - deleting the provenance check fails A and B; taking the branch from state.json instead of the PR base fails C; dropping the at-or-above-HEAD guard fails C2 and C4; dropping the current-branch guard fails C3; skipping the in-worktree --project-context check fails D3.
+expected: exit 0; stdout "PASS". The CI opt-in is read from project-context.md at --base-ref, and --base-ref and state.json both come from the Conductor, so the gate first checks that the commit is already on the integration branch. That branch is the pull request's base as GitHub reports it, name and tip commit (the fake gh stands in for GitHub: origin/<b>, else the local <b>, unless $TMP/prtip overrides the tip); state.json git.base_branch, when set, must match the name. --base-ref, resolved once to a commit, must be an ancestor of that tip, and the tip must be neither the branch the worktree is on nor at or above HEAD. A - --base-ref HEAD on a run that wrote its own opt-in keeps the final gate local. B - a run commit below HEAD keeps a post-merge gate local. C - a helper branch named in state.json disagrees with the PR base and stays local; C2 - a PR base at or above HEAD stays local; C3 - a PR base that is the worktree's own branch stays local; C4 - on a detached HEAD with the run branch on origin, the tip guard still refuses it. D - a PR base missing from the worktree, D2 - no PR, and D3 - a --project-context inside the worktree all stay local. E - once main carries the opt-in and the run has merged it, a base-ref on main lets the final and post-merge gates run on CI. F - on a fork, where origin/main carries the run's own opt-in commit but the PR base tip on GitHub does not, the gate stays local. E2 - when GitHub's main (origin/main here) lags the local main, a commit only on the local main is refused with a "not pushed there yet" reason, and is trusted once GitHub has it. MUTATION - deleting the provenance check fails A and B; taking the branch from state.json instead of the PR base fails C; checking origin/<base> instead of the PR base tip fails F; dropping the at-or-above-HEAD guard fails C2 and C4; dropping the current-branch guard fails C3; skipping the in-worktree --project-context check fails D3.
 phase: 172 · CI opt-in read only from a base-ref on the integration branch
 owner: scripts/integration-gate.sh (base_on_integration_branch)
