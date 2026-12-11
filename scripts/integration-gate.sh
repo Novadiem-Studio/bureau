@@ -821,6 +821,8 @@ def project_block():
             return None, label, "cannot read %s: %s" % (label, e)
     else:
         label = "%s:project-context.md" % base_ref
+        if not base_commit:
+            return None, label, "--base-ref %s does not resolve to a commit" % base_ref
         r = git("show", "%s:project-context.md" % base_commit)
         if r.returncode != 0:
             return None, label, ""
@@ -855,7 +857,9 @@ def gate_list(v):
 # and the commit whose ancestry is checked are the same, even if a branch
 # named by --base-ref moves while the gate runs (#172).
 _bc = git("rev-parse", "--verify", "--quiet", base_ref + "^{commit}")
-base_commit = _bc.stdout.strip() if _bc.returncode == 0 and _bc.stdout.strip() else base_ref
+# If it does not resolve to a commit, nothing is read from it: never fall
+# back to the movable ref name.
+base_commit = _bc.stdout.strip() if _bc.returncode == 0 else ""
 
 
 def base_on_integration_branch():
