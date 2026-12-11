@@ -76,7 +76,13 @@
 #                   too (head_moved, issue #154 item 2). The record keeps at
 #                   most 20 failed and 20 pending names, with the full counts.
 #   --project-context <path>  the project file to read those settings from.
-#                   Default: project-context.md as committed on --base-ref.
+#                   Default: project-context.md as committed on --base-ref,
+#                   trusted only when that commit is already on the PR base
+#                   as GitHub reports it (an ancestor of its tip, baseRefOid;
+#                   state.json git.base_branch must agree; the tip must not be
+#                   the worktree branch or at or above HEAD). A path given
+#                   here must lie outside the worktree. Otherwise the gate
+#                   runs local and says why (#172).
 #   --since-ref   <git ref>    the commit the previous integration gate verified.
 #                   A merge commit in since-ref..HEAD makes this a post-merge
 #                   gate (the first gate after merging main), and so does an
@@ -815,7 +821,9 @@ def project_block():
             return None, label, "cannot read %s: %s" % (label, e)
     else:
         label = "%s:project-context.md" % base_ref
-        r = git("show", "%s:project-context.md" % base_ref)
+        if not base_commit:
+            return None, label, "--base-ref %s does not resolve to a commit" % base_ref
+        r = git("show", "%s:project-context.md" % base_commit)
         if r.returncode != 0:
             return None, label, ""
         text = r.stdout
@@ -843,6 +851,64 @@ def gate_list(v):
     if len({e["name"] for e in v}) != len(v):
         return None
     return [{"name": e["name"], "command": e["command"]} for e in v]
+
+
+# --base-ref is resolved to one commit once, so the project file that is read
+# and the commit whose ancestry is checked are the same, even if a branch
+# named by --base-ref moves while the gate runs (#172).
+_bc = git("rev-parse", "--verify", "--quiet", base_ref + "^{commit}")
+# If it does not resolve to a commit, nothing is read from it: never fall
+# back to the movable ref name.
+base_commit = _bc.stdout.strip() if _bc.returncode == 0 else ""
+
+
+def base_on_integration_branch():
+    """-> "" when the --base-ref commit is already on the integration branch,
+    else why not (#172). The opt-in is read from the project file at --base-ref
+    on the promise that the run branch cannot change it, but --base-ref comes
+    from the Conductor, and so does state.json. So the integration branch is
+    the base of the pull request as GitHub reports it, name and tip commit
+    (baseRefOid), not a ref in this worktree: origin may be a fork. state.json
+    git.base_branch, when set, must agree with the name. The --base-ref commit
+    must be an ancestor of that tip, and the tip must not be the branch this
+    worktree is on or sit at or above HEAD: a base the run can point at its
+    own commits proves nothing."""
+    p, rp = pr, repo
+    try:
+        with open(state_path) as fh:
+            g = (json.load(fh) or {}).get("git") or {}
+    except Exception:
+        g = {}
+    p = p or ("" if g.get("pr_number") in (None, "") else str(g.get("pr_number")))
+    rp = rp or (g.get("github_repo") or "")
+    if not p:
+        return "no pull request is known, so its base branch cannot name the integration branch"
+    gh_bin = shutil.which("gh")
+    if gh_bin is None:
+        return "gh is not on PATH, so the base branch of the pull request cannot be read"
+    try:
+        r = subprocess.run([gh_bin, "pr", "view", p] + (["-R", rp] if rp else [])
+                           + ["--json", "baseRefName,baseRefOid", "-q", ".baseRefName + \" \" + .baseRefOid"],
+                           cwd=worktree, capture_output=True, text=True, timeout=120)
+    except Exception as e:
+        return "reading the base branch of the pull request failed (%s)" % e
+    parts = r.stdout.split()
+    if r.returncode != 0 or len(parts) != 2:
+        return "the base branch of the pull request could not be read (%s)" % ((r.stderr or r.stdout).strip()[:200] or "empty")
+    b, tip = parts
+    sb = g.get("base_branch")
+    if sb and sb != b:
+        return "state.json git.base_branch is %s but the pull request base is %s" % (sb, b)
+    cur = git("symbolic-ref", "--quiet", "--short", "HEAD")
+    if cur.returncode == 0 and cur.stdout.strip() == b:
+        return "the integration branch %s is the branch this worktree is on" % b
+    if git("cat-file", "-e", tip + "^{commit}").returncode != 0:
+        return "the tip of the pull request base %s (%s) is not in the worktree (fetch it)" % (b, tip[:12])
+    if git("merge-base", "--is-ancestor", "HEAD", tip).returncode == 0:
+        return "the pull request base %s (%s) is at or above the worktree HEAD, so it holds the run commits" % (b, tip[:12])
+    if git("merge-base", "--is-ancestor", base_commit, tip).returncode != 0:
+        return "--base-ref %s is not on the pull request base %s (%s): a commit only on the run branch, or not pushed there yet" % (base_ref, b, tip[:12])
+    return ""
 
 
 def require_ci_opt_in(label, not_declared):
@@ -888,6 +954,14 @@ def require_ci_opt_in(label, not_declared):
         done("local", "%s: state.json integration_gate differs from the project file %s (%s); ran the full local suite" % (label, src, "; ".join(diffs)))
     if proj.get("ci_covers_full_suite") is not True:
         done("local", not_declared(src))
+    if project_context:
+        wt = os.path.realpath(worktree)
+        if os.path.realpath(project_context).startswith(wt + os.sep):
+            done("local", "%s: --project-context %s is inside the worktree, which the run branch writes; ran the full local suite" % (label, project_context))
+    else:
+        why = base_on_integration_branch()
+        if why:
+            done("local", "%s: the CI opt-in in %s cannot be trusted (%s); ran the full local suite" % (label, src, why))
     res["local_only"] = extra
     res["project_source"] = src
 

@@ -33,7 +33,7 @@ command: |
   pc "$TMP/pc-noblock.md" ""
   pc "$TMP/pc-bad.md" '{"ci_covers_full_suite": true, "local_only_gates": ["sh docker-smoke.sh"]}'
   # Fake gh: the PR head is the worktree HEAD and every check passed; pending when $FK/pending exists.
-  printf '#!/bin/sh\ncase "$1 $2" in\n  "pr view") git -C "%s" rev-parse HEAD; exit 0 ;;\n  "pr checks")\n    b=pass; [ -f "%s/pending" ] && b=pending\n    echo "[{\\"name\\":\\"tests\\",\\"bucket\\":\\"$b\\",\\"state\\":\\"X\\",\\"workflow\\":\\"ci\\",\\"link\\":\\"\\"}]"; exit 0 ;;\nesac\nexit 1\n' "$W" "$FK" > "$BIN/gh"
+  printf '#!/bin/sh\ncase "$1 $2" in\n  "pr view") case "$*" in *baseRef*) echo "main $(git -C "%s" rev-parse main)" ;; *) git -C "%s" rev-parse HEAD ;; esac; exit 0 ;;\n  "pr checks")\n    b=pass; [ -f "%s/pending" ] && b=pending\n    echo "[{\\"name\\":\\"tests\\",\\"bucket\\":\\"$b\\",\\"state\\":\\"X\\",\\"workflow\\":\\"ci\\",\\"link\\":\\"\\"}]"; exit 0 ;;\nesac\nexit 1\n' "$W" "$W" "$FK" > "$BIN/gh"
   chmod +x "$BIN/gh"
   GIT='"git":{"pr_number":7,"github_repo":"o/r"}'
   printf '{"scope":{},%s}\n' "$GIT" > "$TMP/st-none.json"
