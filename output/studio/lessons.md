@@ -120,3 +120,19 @@ artifact-patched: agents/delegate.md § Every wait has a deadline, docs/conventi
 status: promoted — Novadiem-Studio/bureau#92 (branch feat/92-ci-gated-checkpoints). Every wait loop gets a deadline of about 60-90 minutes, exits on failure markers as well as the success file, and is stopped once what it waited for is settled; the Delegate sweeps `ps -eo pid,etime,command` for loops still pointing at the RUN_DIR at close-out. Carried by hand as the Envoy's wait-loop hygiene rule through 1a4a-2 (state.json#decisions.wait_loop_rule).
 Context: the 1a4a Delegate started five background `until ls $RUN_DIR/build-checkpoints/07-*; do sleep 30; done` loops with no timeout. Checkpoint 07 was settled through a fork (the permission-classifier refusal, 07.F1), so the file never appeared, and the loops ran for 10-11 hours until Robin spotted them in the app's Background tasks panel.
 Lesson: a wait with no deadline outlives its purpose silently. Bound it, make it exit on failure as well as success, and sweep for orphans at close-out.
+
+## [2026-12-12T16:57:07Z] — a compose-default env var made preflight report a key the app never reads
+run: 20261212-mcp-oauth-server
+failure-signature: 20261212-mcp-oauth-server-01-env-preflight-stale-example-key
+artifact-patched: none — carried (target fix: rheos/nutrifax 90a45f6 drops the dead MJ_GATEWAY_API_KEY line from .env.example)
+status: carried — first occurrence. Promotion candidate: a preflight recipe for docker targets in workflows/execute-plan/build-tail.md step 5c, using the key NAMES of the resolved compose environment (docker compose -p <project> config --format json | jq -r '[.services[] | (.environment // {}) | keys[]] | unique[] | . + "="') as the --env-file, values never read.
+Context: nutrifax runs in Docker, so its secrets never reach the shell and host-mode preflight is meaningless. The Conductor fed preflight the compose environment's key names instead. It failed on MJ_GATEWAY_API_KEY, listed in .env.example but read by no code (the backend uses MJ_GATEWAY_USER and MJ_GATEWAY_PASSWORD over MCP). At close-out the same recipe, regenerated, passed with 29 keys including the run's three new OAUTH_ names.
+Lesson: for a docker target, preflight against the compose environment's key names, and when it flags a key, git grep for a reader before treating it as missing; a stale .env.example line is a target fix, not an env gap.
+
+## [2026-12-12T16:57:07Z] — caplog assertions passed for audit log lines the running app never wrote
+run: 20261212-mcp-oauth-server
+failure-signature: 20261212-mcp-oauth-server-02-target-code-audit-logger-unconfigured
+artifact-patched: none — carried (target fix: rheos/nutrifax 3971b0c and e1e1a07)
+status: carried — first occurrence. Promotion candidate: agents/coupler.md smoke step, check that every log or audit line a spec promises reaches the running process's stdout/stderr (docker compose logs), not only caplog.
+Context: the OAuth server's spec promised INFO audit lines (client_registered, consent, code_exchanged and more), and seven prompts each asserted them with pytest caplog. Nothing in the FastAPI app configured logging and uvicorn configures only its own loggers, so the logger sat at the root's WARNING and every INFO line was dropped in dev and production. caplog captures regardless of level config, so no test and no per-prompt review saw it. The Coupler found it by reading the live container log after a real flow. Raising the logger to INFO then made Sentry's LoggingIntegration turn those lines (caller IP) into breadcrumbs; a narrow before_breadcrumb restored Sentry's prior view.
+Lesson: a log line is only real if the deployed process's output shows it. Test logging with a fresh-interpreter subprocess or the live container log, and when you raise a logger's level, check what Sentry (breadcrumbs, Sentry Logs) now receives.
