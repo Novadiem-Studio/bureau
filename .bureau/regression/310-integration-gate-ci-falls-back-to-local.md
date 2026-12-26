@@ -32,12 +32,13 @@ command: |
     [ -s "$TMP/ran-local" ] || { echo "FAIL case $c: local suite did not run"; exit 1; }
   }
 
-  # Sanity: this PR is green, so plain CI mode does not run the local suite.
+  # Sanity: this PR is green, so plain CI mode decides it (the regression gate still
+  # runs locally after the CI record, issue #176).
   mkdir "$TMP/ci"
   PATH="$BIN:$PATH" "$GATE" --checkpoint-type integration --worktree-path "$W" --base-ref "$BASE" \
     --claimed-gates '[]' --state-json "$TMP/state.json" --out "$TMP/ci" --gate-mode ci --ci-poll 1 2>/dev/null
-  jq -e '.gate_mode=="ci" and .gates[0].result=="green"' "$TMP/ci/integration-results.json" >/dev/null
-  [ ! -e "$TMP/ran-local" ]
+  jq -e '.gate_mode=="ci" and .gates[0].result=="green"
+    and ([.gates[].name]==["ci","regression"]) and .gates[1].local_in_ci==true' "$TMP/ci/integration-results.json" >/dev/null
 
   # The default mode is local and says so.
   run default '^local mode requested$' --state-json "$TMP/state.json"
@@ -58,6 +59,6 @@ command: |
   # An unresolvable since-ref cannot rule a merge out, so local too.
   run badref 'not resolvable' --state-json "$TMP/state.json" --gate-mode ci --since-ref no-such-ref
   echo PASS
-expected: exit 0; stdout "PASS". With a PR that is green on HEAD, plain `--gate-mode ci` does not run the local suite. Each of these then runs the local regression runner and records gate_mode "local", ci null, a green "regression" gate, gate_commands naming the runner, and a gate_mode_reason naming why - the default mode ("local mode requested", gate_mode_requested "local"), `--final` ("final gate ..."), no PR in flags or state.json ("no pull request known ..."), gh reporting no checks after the grace period ("no CI on ..."), a merge commit in --since-ref..HEAD ("merge commit(s) since the last gate ...", gate_mode_requested still "ci"), and an unresolvable --since-ref ("... not resolvable ..."). MUTATION - deleting the `if final == "1"` branch, the merge-since check, or the no_checks fallback in the gate-mode resolver (scripts/integration-gate.sh) leaves that case in CI mode, so its local-run check fails.
+expected: exit 0; stdout "PASS". With a PR that is green on HEAD, plain `--gate-mode ci` is decided by CI (gate_mode ci, the regression gate following the CI record as local_in_ci, issue #176). Each of these then runs the local regression runner and records gate_mode "local", ci null, a green "regression" gate, gate_commands naming the runner, and a gate_mode_reason naming why - the default mode ("local mode requested", gate_mode_requested "local"), `--final` ("final gate ..."), no PR in flags or state.json ("no pull request known ..."), gh reporting no checks after the grace period ("no CI on ..."), a merge commit in --since-ref..HEAD ("merge commit(s) since the last gate ...", gate_mode_requested still "ci"), and an unresolvable --since-ref ("... not resolvable ..."). MUTATION - deleting the `if final == "1"` branch, the merge-since check, or the no_checks fallback in the gate-mode resolver (scripts/integration-gate.sh) leaves that case in CI mode, so its gate_mode "local" and ci null check fails.
 phase: 92 · CI-gated integration checkpoints
 owner: scripts/integration-gate.sh (gate-mode resolution: local-required cases)

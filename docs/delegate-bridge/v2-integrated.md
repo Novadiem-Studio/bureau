@@ -64,7 +64,8 @@ gate-point:      phase | interval | post-merge | final   # integration subtype o
 # NOTE: each element of claimed-gates below MUST be an object with "name"/
 # "command" keys. A bare-string element is not a valid claim — integration-gate.sh
 # drops it and records the shape problem in errors[] rather than silently
-# counting it (issue #74).
+# counting it (issue #74). Add "guard": true to a quick self-contained check (a protected-files
+# git diff, a pin; never a suite or a command needing a secret): the gate re-runs it (#176).
 claimed-gates:   [<single-line inline JSON array of {"name","command",...} objects>]   # integration subtype only (cross-check input)
 # genuine-fork adds:
 escalation-reason: <one line>
@@ -201,7 +202,10 @@ capabilities a read-only reviewer must not read as its own (W7 capability-contam
   `gh_missing` or `no_checks`).
 - **Output:** writes `integration-results.json` to the `--out` dir, naming `gate_mode`,
   `gate_mode_reason` and `gate_commands`, and streams every gate's stdout/stderr into
-  `--out/gate-output/` (kept for diagnosis; not part of the reviewer's artifact manifest).
+  `--out/gate-output/` (kept for diagnosis; not part of the reviewer's artifact manifest, but
+  named in the integration prompt as read-on-demand evidence, #176). In `ci` mode CI stands in
+  for the manifest gates only: the regression runner still runs locally (`local_in_ci: true`),
+  and claimed gates marked `"guard": true` are re-run in either mode (`claimed_guard: true`).
 - **Regression runner (#99):** after canonical selection, a linked worktree's untracked
   suite can be refreshed from the target repo's main checkout by replacing its ignored
   `.bureau/regression/` directory, recorded in `regression_runner`. A selected run-directory
@@ -342,7 +346,8 @@ The rebuilt packet contains exactly:
 - **`integration-results.json`** — integration checkpoints only, written by `integration-gate.sh`
   into the separate gate-source directory and copied from that source recipe. The kept
   output is staged in `$CTX/gate-output/`; `run-cold-reviewer.sh`
-  leaves that directory out of the artifact manifest, like `conventions/`.
+  leaves that directory out of the artifact manifest, like `conventions/`, and names each of
+  its files in the integration prompt as evidence to read on demand (#176).
 - **`artifact.sha256`** — the artifact's SHA-256 in `sha256sum` text format, written into `$CTX` by
   `stage-cold-review.py` while building the packet, before archiving and dispatch. The reviewer is
   Read-only and cannot compute a digest; the task prompt tells it to copy this value verbatim into

@@ -46,12 +46,23 @@
 # is not a regular file (a dangling symlink, a directory), or when committed
 # fixtures sit in <worktree>/.bureau/regression/ with no runner beside them. The
 # branch under review must not be able to turn its own suite off.
+# All of this holds in --gate-mode ci as well (issue #176): CI stands in for the
+# manifest gates only, so the regression gate still runs locally (recorded with
+# local_in_ci: true, whether CI came back green or red) and is cross-checked for
+# under-declaration. canonical_source then reads ci+<local source>, for example
+# ci+regression-only.
+#
+# Claimed guards (issue #176). A claimed gate marked "guard": true is re-run in
+# the worktree in either mode and recorded with claimed_guard: true. It is a
+# build-defined command, never part of the canonical set or of under-declaration;
+# unmarked claimed gates are never run.
 #
 # Gate-mode flags (issue #92). All optional; the default is the full local suite,
 # exactly as before, so the v1 watcher and older callers are unchanged:
 #   --gate-mode   <local|ci>   local (default) runs the canonical gate set in the
 #                   worktree. ci confirms `gh pr checks` is fully green on the
-#                   worktree's exact HEAD instead, and falls back to local (with
+#                   worktree's exact HEAD in place of the manifest gates (the
+#                   regression gate still runs locally), and falls back to local (with
 #                   the reason recorded) whenever CI cannot stand in for it:
 #                   a --final or post-merge gate without the project opt-in
 #                   below, no known PR, no gh, or no checks reported on the
@@ -116,7 +127,8 @@
 # ci-checks.json in CI mode), and each gate record carries the paths plus a short
 # tail. A red gate can always be diagnosed from the checkpoint dir, and a gate that
 # is killed mid-run still leaves what it printed. run-cold-reviewer.sh leaves
-# gate-output/ out of the reviewer's artifact manifest.
+# gate-output/ out of the reviewer's artifact manifest but names each staged file
+# in the integration prompt as evidence to read on demand (issue #176).
 #
 # OWNERSHIP INVARIANT (the part-A/part-B ordering, R1): in watcher.sh, part A (parse
 # + short-circuit guards) ran BEFORE the CTX staging block, and part B (the executor
@@ -421,7 +433,7 @@ try:
         # Issue #92: instead of capturing and discarding, both streams go
         # straight to files in the kept-output dir, so a red gate can be
         # diagnosed and a gate killed mid-run still leaves what it printed.
-        slug = re.sub(r"[^A-Za-z0-9._-]", "_", g["name"]) or "gate"
+        slug = re.sub(r"[^A-Za-z0-9._-]", "_", g.get("log_slug") or g["name"]) or "gate"
         out_rel = "gate-output/%s.stdout.log" % slug
         err_rel = "gate-output/%s.stderr.log" % slug
         out_path = os.path.join(outdir, os.path.basename(out_rel))
@@ -1150,17 +1162,19 @@ except Exception:
   esac
 
   # Issue #99: the regression runner's provenance, or why it could not be used.
-  # Stays null in CI mode, where no local regression runner runs.
+  # Set in both modes: since issue #176 a CI-mode gate runs the regression
+  # runner locally too.
   RUNNER_JSON='null'
   RUNNER_ESCALATE=""
+  CI_CANON_PREFIX="ci"
 
   if [ "$EFFECTIVE_MODE" = "ci" ]; then
-    # CI decided this gate: one "ci" gate record, no local suite run.
+    # CI decided the suite: one "ci" gate record stands in for the manifest
+    # gates. The regression runner still runs locally below (issue #176).
     # Fail closed: an unreadable CI record becomes a red gate, never an empty
     # list (an empty gates list would read as an all-clear).
     GATE_RESULTS_JSON="$(python3 -c 'import json,sys; g=json.loads(sys.argv[1])["gate"]; assert isinstance(g, dict); print(json.dumps([g]))' "$MODE_JSON" 2>/dev/null \
       || echo '[{"name": "ci", "command": "gh pr checks", "exit_code_branch": 2, "result": "red", "ci_status": "unreadable"}]')"
-    CANON_GATES_JSON='{"gates": [], "canonical_source": "ci"}'
     # A CI-mode final or post-merge gate still runs the project's local-only gates here.
     LOCAL_ONLY_JSON="$(python3 -c 'import json,sys; print(json.dumps({"gates": json.loads(sys.argv[1]).get("local_only") or []}))' "$MODE_JSON" 2>/dev/null || echo '{"gates": []}')"
     case "$LOCAL_ONLY_JSON" in
@@ -1186,15 +1200,20 @@ for w in want:
 print(json.dumps(gates))
 PY
 )"
-        CANON_GATES_JSON='{"gates": [], "canonical_source": "ci+local-only"}'
+        CI_CANON_PREFIX="ci+local-only"
         ;;
     esac
-  else
+  fi
 
   # ── RESOLVE CANONICAL GATE SET (FR-B14-3, FR-B14-12, FR-B14-14) ──────────
   # CRITICAL: the canonical gate set is NEVER derived from REQ_CLAIMED_GATES_RAW.
   # It is always: (1) the standing regression runner, PLUS (2) manifest gates if
   # a parseable manifest exists in the worktree.
+  # Issue #176: this runs in both modes. In CI mode the manifest gates are left
+  # out (CI stands in for them), but the regression runner, its fail-closed
+  # checks and its provisioning all run locally, so the cold reviewer reads
+  # local regression evidence instead of the build claims. A run-dir runner
+  # is one CI can never run at all.
   # Issue #115: the runner is the first of <worktree>/.bureau/regression/run.sh,
   # then <RUN_DIR>/regression/run.sh (RUN_DIR = --run-dir, else the directory
   # holding --state-json). With neither, the gate is marked absent and run_gates
@@ -1202,13 +1221,16 @@ PY
   if [ -z "$RUN_DIR" ] && [ -n "$STATE_JSON" ]; then
     RUN_DIR="$(dirname "$STATE_JSON")"
   fi
-  CANON_GATES_JSON="$(python3 - "$REQ_WORKTREE_PATH" "$RUN_DIR" "$REQ_BASE_REF" <<'PY'
+  CANON_GATES_JSON="$(python3 - "$REQ_WORKTREE_PATH" "$RUN_DIR" "$REQ_BASE_REF" "$EFFECTIVE_MODE" <<'PY'
 import fnmatch, glob, json, os, shlex, subprocess, sys
 # Absolute paths: the gate runs with cwd = worktree, so a relative run dir would
 # be checked and hashed here but resolved against the worktree when it runs.
 worktree = os.path.abspath(sys.argv[1])
 run_dir = os.path.abspath(sys.argv[2]) if sys.argv[2] else ""
 base_ref = sys.argv[3]
+# Issue #176: in CI mode CI stands in for the manifest gates; only the
+# regression runner is resolved here.
+skip_manifest = sys.argv[4] == "ci"
 candidates = [("worktree", os.path.join(worktree, ".bureau", "regression", "run.sh"))]
 if run_dir:
     candidates.append(("run-dir", os.path.join(run_dir, "regression", "run.sh")))
@@ -1279,7 +1301,7 @@ else:
               "fixtures_found": len(fixtures)}]
     canonical_source = "regression-absent"
 manifest = os.path.join(worktree, "package.json")
-if os.path.isfile(manifest):
+if os.path.isfile(manifest) and not skip_manifest:
     try:
         with open(manifest) as fh:
             pkg = json.load(fh)
@@ -1303,8 +1325,10 @@ PY
     || echo "regression runner absent from worktree: the runner provisioning step produced no readable record")"
   case "$RUNNER_JSON" in "{"*) ;; *) RUNNER_JSON='null' ;; esac
   if [ -n "$RUNNER_ESCALATE" ]; then
+    # The final write turns RUNNER_ESCALATE into the escalate record in both
+    # modes; in CI mode the CI gate record is kept until then.
     CANON_GATES_JSON='{"gates": [], "canonical_source": "none"}'
-    GATE_RESULTS_JSON='[]'
+    [ "$EFFECTIVE_MODE" = "ci" ] || GATE_RESULTS_JSON='[]'
   else
     # A provisioned runner replaces the prior absent/untracked selection.
     CANON_GATES_JSON="$(python3 - "$CANON_GATES_JSON" "$RUNNER_JSON" <<'PY'
@@ -1322,11 +1346,36 @@ PY
 
   # ── RUN EACH CANONICAL GATE at branch tip ──────────────────────────────
   # Read gates list; run each command in the worktree; capture exit codes.
-  GATE_RESULTS_JSON="$(run_gates "$CANON_GATES_JSON")"
+  if [ "$EFFECTIVE_MODE" = "ci" ]; then
+    # Issue #176: CI decided the suite; the regression gate runs here whether
+    # CI came back green or red, and is appended after the CI record. Fail
+    # closed: a regression gate with no record becomes a red gate.
+    LOCAL_IN_CI_RESULTS="$(run_gates "$CANON_GATES_JSON")"
+    GATE_RESULTS_JSON="$(python3 - "$GATE_RESULTS_JSON" "$CANON_GATES_JSON" "$LOCAL_IN_CI_RESULTS" <<'PY'
+import json, sys
+gates = json.loads(sys.argv[1])
+want = json.loads(sys.argv[2]).get("gates", [])
+try:
+    got = json.loads(sys.argv[3])
+except Exception:
+    got = []
+by_name = {g.get("name"): g for g in got if isinstance(g, dict)}
+for w in want:
+    g = by_name.get(w["name"]) or {"name": w["name"], "command": w["command"],
+                                   "exit_code_branch": 2, "result": "red",
+                                   "output_error": "regression gate produced no record in CI mode"}
+    g["local_in_ci"] = True
+    gates.append(g)
+print(json.dumps(gates))
+PY
+)"
+    CANON_GATES_JSON="$(python3 -c 'import json,sys; c=json.loads(sys.argv[1]); c["canonical_source"]="%s+%s" % (sys.argv[2], c.get("canonical_source", "regression-only")); print(json.dumps(c))' "$CANON_GATES_JSON" "$CI_CANON_PREFIX" 2>/dev/null \
+      || echo "{\"gates\": [], \"canonical_source\": \"$CI_CANON_PREFIX\"}")"
+  else
+    GATE_RESULTS_JSON="$(run_gates "$CANON_GATES_JSON")"
+  fi
 
   fi   # end runner-escalate branch (issue #99)
-
-  fi   # end gate-mode branch (ci records its one gate above; local ran the suite)
 
   # ── PARSE claimed-gates (W2) ────────────────────────────────────────────
   # REQ_CLAIMED_GATES_RAW is a single flat line (the caller's req_field head -n 1).
@@ -1487,11 +1536,9 @@ PY
   # ── UNDER-DECLARATION cross-check (FR-B14-14) ─────────────────────────
   # Compute canonical_gates − claimed_gates (match on name or command).
   # Records all canonical gates the build did not declare.
-  # In CI mode the one gate is the CI read, which the build cannot declare, and
-  # no local gate ran to cross-check against the claims, so the check is empty.
-  if [ "$EFFECTIVE_MODE" = "ci" ]; then
-  UNDER_DECL_JSON='[]'
-  else
+  # In CI mode the CI read (which the build cannot declare) and the project
+  # local-only gates are left out; the regression gate that ran locally is
+  # cross-checked exactly as in local mode (issue #176).
   UNDER_DECL_JSON="$(python3 - \
     "$GATE_RESULTS_JSON" \
     "$CLAIMED_GATES_JSON" <<'PY'
@@ -1505,6 +1552,8 @@ try:
     claimed_names = {g.get("name", "") for g in claimed if isinstance(g, dict)}
     claimed_cmds  = {g.get("command", "") for g in claimed if isinstance(g, dict)}
     for g in gate_results:
+        if g["name"] == "ci" or g.get("local_only"):
+            continue
         if g["name"] not in claimed_names and g["command"] not in claimed_cmds:
             under.append(g)
 except Exception:
@@ -1512,7 +1561,58 @@ except Exception:
 print(json.dumps(under))
 PY
 )"
-  fi
+
+  # ── CLAIMED GUARD RE-RUN (issue #176) ──────────────────────────────────
+  # A claimed gate marked "guard": true (a cheap check the build names, such
+  # as a git diff proving protected files are untouched) is re-run here in the
+  # worktree, in both modes, and recorded with claimed_guard: true. It is a
+  # build-defined command: it never joins the canonical set and never counts
+  # toward under-declaration (that step ran above). Re-running it can only add
+  # evidence; a red re-run shows a false claim. Unmarked claimed gates are
+  # still never run. Each log goes under its own claimed-guard-NN-* name, so a
+  # guard can never overwrite a canonical gate log.
+  GUARD_GATES_JSON="$(python3 - "$CLAIMED_GATES_JSON" <<'PY'
+import json, sys
+try:
+    claimed = json.loads(sys.argv[1]).get("gates", [])
+except Exception:
+    claimed = []
+guards = []
+for g in claimed:
+    if (isinstance(g, dict) and g.get("guard") is True
+            and isinstance(g.get("name"), str) and g["name"]
+            and isinstance(g.get("command"), str) and g["command"].strip()):
+        guards.append({"name": g["name"], "command": g["command"],
+                       "log_slug": "claimed-guard-%02d-%s" % (len(guards) + 1, g["name"])})
+print(json.dumps({"gates": guards}))
+PY
+)"
+  case "$GUARD_GATES_JSON" in
+    '{"gates": []}'|'') ;;
+    *)
+      GUARD_RESULTS="$(run_gates "$GUARD_GATES_JSON")"
+      # Fail closed: a marked guard with no record becomes a red gate.
+      GATE_RESULTS_JSON="$(python3 - "$GATE_RESULTS_JSON" "$GUARD_GATES_JSON" "$GUARD_RESULTS" <<'PY'
+import json, sys
+gates = json.loads(sys.argv[1])
+want = json.loads(sys.argv[2])["gates"]
+try:
+    got = json.loads(sys.argv[3])
+except Exception:
+    got = []
+got = [g for g in got if isinstance(g, dict)]
+for i, w in enumerate(want):
+    g = got[i] if i < len(got) and got[i].get("name") == w["name"] else {
+        "name": w["name"], "command": w["command"], "exit_code_branch": 2,
+        "result": "red", "output_error": "claimed guard produced no record"}
+    g["claimed_guard"] = True
+    g["source"] = "claimed: a build-defined command, re-run by the gate"
+    gates.append(g)
+print(json.dumps(gates))
+PY
+)"
+      ;;
+  esac
 
   # ── SCOPE DIFF (FR-B14-5) ──────────────────────────────────────────────
   SCOPE_JSON="$(python3 - \

@@ -3607,12 +3607,39 @@ sys.stdout.write("the %d artifact%s under review, every one of which you must re
 PY
 }
 
+# Issue #176: names every staged gate-output/ file (the kept stdout/stderr of each
+# gate the integration gate ran, the CI poll log and checks) so the full logs are in
+# the reviewer read set by default. They stay out of artifacts.sha256: evidence to
+# read on demand, not artifacts the reviewer must read in full and list.
+gate_output_text() {
+  python3 - "$CTX/gate-output" "$1/gate-output" <<'PY'
+import os, sys
+live, shown = sys.argv[1:3]
+names = []
+if os.path.isdir(live):
+    for base, dirs, files in os.walk(live):
+        dirs.sort()
+        for f in sorted(files):
+            names.append(os.path.relpath(os.path.join(base, f), live))
+if names:
+    sys.stdout.write("; and the kept gate output, the full stdout and stderr of every gate in "
+                     "integration-results.json that ran on this host (read a log whenever a gate "
+                     "record or its tail leaves a question open; these are evidence, not artifacts, "
+                     "so never list them in Artifacts-read): "
+                     + ", ".join("%s/%s" % (shown, n) for n in names))
+else:
+    sys.stdout.write("; no kept gate output (gate-output/) was staged for this checkpoint, "
+                     "so no gate log beyond the tails in integration-results.json is available")
+PY
+}
+
 build_task_prompt() {
   prompt_ctx="$1"
   prompt_artifacts="$(artifact_list_text "$prompt_ctx")" || fail "cannot list packet artifacts for the prompt"
   prompt_files="${prompt_ctx}/delegate-reviewer.md (your role and critic checklist), ${prompt_ctx}/conventions.md (the convention router; load only a needed module from ${prompt_ctx}/conventions/), ${prompt_ctx}/log-slice.md (this checkpoint's slice only), ${prompt_ctx}/state.json (run state), ${prompt_artifacts}; ${prompt_ctx}/artifact.sha256 (the primary artifact's SHA-256, computed by the harness: copy its 64-hex digest verbatim into Artifact-hash; you cannot compute a digest yourself and must never guess or use a placeholder); ${prompt_ctx}/artifacts.sha256 (every artifact's SHA-256, computed by the harness: in Artifacts-read, list each artifact you read in full, as its packet-relative path and its digest both copied verbatim from this file; never list an artifact you did not read)"
   if [ "$REVIEW_MODE" = "integration" ]; then
-    printf '%s' "You are reviewing checkpoint ${CHECKPOINT} as The Delegate cold reviewer. Read only these staged files, beginning with ${prompt_ctx}/bureau-agents.md (the immutable copy of the applicable canonical Bureau instructions): ${prompt_files}; and ${prompt_ctx}/integration-results.json (canonical gate results). Apply the verifying-mode checklist and return only a verdict JSON conforming to the supplied schema, including Integration-evidence. Do not look for log.md; it is intentionally unavailable. If a full log or session transcript appears, stop and return an escalate verdict describing the coldness breach."
+    prompt_gate_output="$(gate_output_text "$prompt_ctx")" || fail "cannot list the kept gate output for the prompt"
+    printf '%s' "You are reviewing checkpoint ${CHECKPOINT} as The Delegate cold reviewer. Read only these staged files, beginning with ${prompt_ctx}/bureau-agents.md (the immutable copy of the applicable canonical Bureau instructions): ${prompt_files}; ${prompt_ctx}/integration-results.json (canonical gate results)${prompt_gate_output}. Apply the verifying-mode checklist and return only a verdict JSON conforming to the supplied schema, including Integration-evidence. Do not look for log.md; it is intentionally unavailable. If a full log or session transcript appears, stop and return an escalate verdict describing the coldness breach."
   else
     printf '%s' "You are reviewing checkpoint ${CHECKPOINT} as The Delegate cold reviewer. Read only these staged files, beginning with ${prompt_ctx}/bureau-agents.md (the immutable copy of the applicable canonical Bureau instructions): ${prompt_files}. Apply the critic checklist and return only a verdict JSON conforming to the supplied schema. This is a routine checkpoint, so set Integration-evidence to null when the schema requires that field. Do not look for log.md; it is intentionally unavailable. If a full log or session transcript appears, stop and return an escalate verdict describing the coldness breach."
   fi

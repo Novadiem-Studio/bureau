@@ -542,6 +542,20 @@ recording why in `gate_mode_reason`, for a `--final` or post-merge gate without 
 file, or a `state.json#integration_gate` copy that differs from it), no known PR, no
 `gh` on PATH, three `gh` errors in a row, or no checks on the head commit after the grace period.
 A CI red stays red: re-run the checkpoint with `--gate-mode local` when it needs local diagnosis.
+CI stands in for the manifest gates only (#176). A CI-mode gate still resolves and runs the
+regression runner here, with all of its fail-closed rules (a removed runner is red, no runner is
+`absent`, an unsafe refresh escalates), whether CI came back green or red. The record follows
+the `ci` gate with `local_in_ci: true`, `canonical_source` reads `ci+<local source>` (for example
+`ci+regression-only`, or `ci+local-only+regression-absent`), and `regression_runner` is filled in.
+A run-dir runner is one CI can never run, and without this the cold reviewer had only the
+build's word for it.
+
+**Claimed guards (#176).** A claimed gate marked `"guard": true` (a cheap check the build names,
+such as `git diff --exit-code <base> -- <protected files>`) is re-run in the worktree in either
+mode and recorded with `claimed_guard: true` and its output under
+`gate-output/claimed-guard-NN-<name>.*.log`. It is a build-defined command: it never joins the
+canonical set or `under_declaration`. A red re-run is a false claim, and like any red gate it
+blocks pairing. Unmarked claimed gates are still never run.
 When `--gate-mode ci --final` falls back to the local suite, the gate still reads `gh pr checks`
 once, with no waiting, for the PR whose head equals the worktree HEAD, and appends it as a last
 gate `ci-final-veto` (#149). It is an extra veto, never a stand-in: green only when no check
@@ -558,7 +572,8 @@ final gate in `--gate-mode local --final`: there `ci --final` is always red (`no
 `gh_missing` or `no_checks`). Each integration run removes an earlier
 `integration-results.json` from `--out` before anything else can fail, so a run that writes
 nothing leaves no file to pair; a file it cannot remove it empties if it can, and exits 2.
-In CI mode `under_declaration` is empty (no local gate ran to cross-check the claims against).
+In CI mode `under_declaration` cross-checks the regression gate that ran locally, as in local
+mode; the `ci` record and `local_only_gates` entries are left out (the build cannot declare them).
 
 **Regression runner (#115).** The standing `regression` gate runs the first runner it finds:
 `<worktree>/.bureau/regression/run.sh` (the project's committed suite), then
@@ -578,7 +593,8 @@ carries `stdout_path`, `stderr_path`, `stdout_tail`, `stderr_tail` and `duration
 regression gate also carries `runner_path` and `runner_sha256`, plus `suite` when the runner
 prints a `BUREAU-SUITE: <command>` line, so a runner switched between a fast and a full suite
 is visible in the record. `run-cold-reviewer.sh` leaves `gate-output/` out of the reviewer's
-artifact manifest.
+artifact manifest, but names every staged `gate-output/` file in the integration prompt as
+evidence to read on demand (#176), so the full logs are in the reviewer's read set by default.
 
 **Regression runner provisioning (#99).** Canonical selection happens first. A selected
 `RUN_DIR/regression/run.sh` runs directly, and a removed/broken tracked suite stays red.
@@ -599,7 +615,7 @@ validation failure produces an `escalate_marker` starting `regression runner abs
 worktree` before canonical gates run. `regression_runner` records `source` (`worktree`,
 `run-dir`, `main-checkout-copy`, `main-checkout`, `absent`, or `unavailable` for an existing
 red missing-suite record), `main_checkout`, `copied_from`, `copied_files` and
-`replaced_worktree_runner`; it is `null` in CI mode.
+`replaced_worktree_runner`; since #176 it is filled in CI mode too.
 
 - **Output:** writes `integration-results.json` into `--out` — the EVIDENCE file (`schema_version`,
   `checkpoint_type`, `escalate_marker`, `canonical_source`, `final_gate`, `gate_mode`, `gate_mode_requested`,

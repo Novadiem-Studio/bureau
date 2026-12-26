@@ -766,6 +766,17 @@ or broke is not absent: the gate records it red (`runner_source: "missing"`,
 `runner_source: "run-dir"` ran a runner outside the reviewed diff: note it in
 Uncertainties with its `runner_path` and `runner_sha256`.
 
+In `gate_mode: "ci"` the `ci` record stands in for the manifest gates only. The
+regression gate still runs on this host and follows it, marked `local_in_ci: true`
+(issue #176); the rules above apply to it unchanged. A `ci`-mode result with no
+`regression` record at all is missing evidence, not a pass: emit `escalate` with
+Escalation "ci-mode gate recorded no local regression gate". An entry with
+`claimed_guard: true` is a check the build named and the gate re-ran: it is not
+canonical, but a failed one means the build claimed a check that does not hold, so
+it is a blocking finding like any failed gate. The full stdout and stderr of every
+gate that ran here are staged under `gate-output/` and named in your prompt; read a
+log whenever a record or its tail leaves a question open, and cite it.
+
 For every other entry: if `exit_code_branch != 0`, the gate failed.
 - If the entry carries `flaky: true`, flag it in Uncertainties ("known-flaky gate
   <name> failed on re-run — not blocking per known-flaky-gates list") rather than

@@ -53,14 +53,15 @@ command: |
       || { echo "FAIL $1"; jq -r .gate_mode_reason "$TMP/$1/integration-results.json"; exit 1; }
     [ -s "$TMP/ran-full" ] || { echo "FAIL $1: full local suite did not run"; exit 1; }
   }
-  ci_with_docker() {  # <case>: CI decided, the local-only gate ran, the full suite did not
-    jq -e '.final_gate==true and .gate_mode=="ci" and .canonical_source=="ci+local-only"
+  ci_with_docker() {  # <case>: CI decided, the local-only gate ran, and (#176) so did the regression runner
+    jq -e '.final_gate==true and .gate_mode=="ci" and .canonical_source=="ci+local-only+regression-only"
       and (.gate_mode_reason|test("^final gate on CI.*project-context.md.*docker smoke.*CI green on the exact head commit"))
-      and ([.gates[].name]==["ci","docker smoke"])
+      and ([.gates[].name]==["ci","docker smoke","regression"])
       and (.gates[0].result=="green") and (.gates[1].result=="green" and .gates[1].local_only==true)
+      and (.gates[2].result=="green" and .gates[2].local_in_ci==true)
       and (.gate_commands|index("sh docker-smoke.sh"))!=null' "$TMP/$1/integration-results.json" >/dev/null \
       || { echo "FAIL $1"; jq -r .gate_mode_reason "$TMP/$1/integration-results.json"; exit 1; }
-    [ ! -e "$TMP/ran-full" ] || { echo "FAIL $1: the full local suite ran despite the opt-in"; exit 1; }
+    [ -s "$TMP/ran-full" ] || { echo "FAIL $1: the regression runner did not run in CI mode (#176)"; exit 1; }
     [ -s "$TMP/ran-docker" ] || { echo "FAIL $1: the local-only gate did not run"; exit 1; }
   }
 
@@ -110,6 +111,6 @@ command: |
   gate mergedoff st-none.json --since-ref "$GATED" --project-context "$TMP/pc-off.md"
   local_with mergedoff '^final gate: the full local suite runs'
   echo PASS
-expected: exit 0; stdout "PASS". The final gate reads ci_covers_full_suite and local_only_gates from the project file (the ```json integration_gate``` block of project-context.md as committed on --base-ref, or --project-context), never from state.json. A - a project file that does not opt in runs the full local suite. B - the base-ref file opts in and state.json matches: CI decides (gate_mode ci, canonical_source ci+local-only, a reason naming the project file and the local-only gate), the full suite does not run, and "docker smoke" runs locally, green, marked local_only, output kept. B2 - with no state.json copy the project file alone decides. B3 - the run branch deleting the local-only gate from its own project-context.md changes nothing (the base-ref copy is read). C - pending at the deadline is red (124). F - a state.json copy missing a local-only gate, G - a state.json copy that flips the opt-in on, and H - a state.json opt-in with no block in the project file each run the full local suite and say why. E - a malformed project list runs local. D - a merge since --since-ref on an opted-in project still runs in CI with the local-only gate, and the reason names the merge (#170); D2 - the same merge without the opt-in runs local. MUTATION - reading the settings from state.json instead of the project file fails B3 and G; dropping the divergence check fails F and G; skipping the local-only run fails B.
+expected: exit 0; stdout "PASS". The final gate reads ci_covers_full_suite and local_only_gates from the project file (the ```json integration_gate``` block of project-context.md as committed on --base-ref, or --project-context), never from state.json. A - a project file that does not opt in runs the full local suite. B - the base-ref file opts in and state.json matches: CI decides (gate_mode ci, canonical_source ci+local-only+regression-only, a reason naming the project file and the local-only gate), "docker smoke" runs locally, green, marked local_only, output kept, and the regression runner still runs after it, marked local_in_ci (issue #176). B2 - with no state.json copy the project file alone decides. B3 - the run branch deleting the local-only gate from its own project-context.md changes nothing (the base-ref copy is read). C - pending at the deadline is red (124). F - a state.json copy missing a local-only gate, G - a state.json copy that flips the opt-in on, and H - a state.json opt-in with no block in the project file each run the full local suite and say why. E - a malformed project list runs local. D - a merge since --since-ref on an opted-in project still runs in CI with the local-only gate, and the reason names the merge (#170); D2 - the same merge without the opt-in runs local. MUTATION - reading the settings from state.json instead of the project file fails B3 and G; dropping the divergence check fails F and G; skipping the local-only run fails B.
 phase: 92 · CI-gated integration checkpoints (final gate on CI)
 owner: scripts/integration-gate.sh (final-gate opt-in from the project file + divergence check)
