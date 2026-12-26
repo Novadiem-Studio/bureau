@@ -334,6 +334,10 @@ For each return from the Conductor, parse the CONDUCTOR-RETURN block (schema in
      `since-ref..HEAD` holds a merge commit, but with no `--since-ref` (the run's first gate)
      only `--post-merge` tells it, so never drop the flag: without it a project with no opt-in
      gets a plain CI gate instead of the local suite.
+   - Every CI-mode gate still runs the regression runner here and re-runs claimed gates marked
+     `"guard": true` (#176), so the cold reviewer reads local evidence, never the build's word.
+     Where the regression suite is the one CI also runs (the bureau's own repo), each CI-mode
+     gate runs that suite twice; that is the price of the evidence.
    - `--gate-mode local` for a repo with no CI, and to diagnose a CI red
      locally (re-run the same checkpoint in local mode; the second `integration-results.json`
      replaces the first). A local re-run of a final gate to diagnose a CI red is diagnostic

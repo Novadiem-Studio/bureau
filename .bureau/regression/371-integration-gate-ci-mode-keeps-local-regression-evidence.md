@@ -62,6 +62,41 @@ command: |
     and (.gates[1].missing_reason|test("not on the branch"))' "$TMP/b/integration-results.json" >/dev/null \
     || { echo "FAIL B"; jq -c '.gates' "$TMP/b/integration-results.json"; exit 1; }
 
+  # D: an unsafe runner refresh still escalates in CI mode (issue #99 rule, #176 path).
+  M="$TMP/d-main"; W3="$TMP/d-wt"; mkdir -p "$M" "$TMP/d"
+  git -C "$M" init -q; git -C "$M" config user.email t@t; git -C "$M" config user.name t
+  printf 'x\n' > "$M/x.txt"; git -C "$M" add -A; git -C "$M" commit -qm base
+  BASE3=$(git -C "$M" rev-parse HEAD)
+  mkdir -p "$M/.bureau/regression"; printf '#!/bin/sh\nexit 0\n' > "$M/.bureau/regression/run.sh"
+  git -C "$M" worktree add -q -b build "$W3" "$BASE3"
+  printf '#!/bin/sh\ncase "$1 $2" in\n  "pr view") git -C "%s" rev-parse HEAD; exit 0 ;;\n  "pr checks") echo "[{\\"name\\":\\"tests\\",\\"bucket\\":\\"pass\\",\\"state\\":\\"SUCCESS\\",\\"workflow\\":\\"ci\\",\\"link\\":\\"\\"}]"; exit 0 ;;\nesac\nexit 1\n' "$W3" > "$BIN/gh"
+  PATH="$BIN:$PATH" "$GATE" --checkpoint-type integration --worktree-path "$W3" --base-ref "$BASE3" \
+    --claimed-gates '[]' --state-json "$TMP/b-state.json" --out "$TMP/d" \
+    --pr 7 --repo o/r --gate-mode ci --ci-poll 1 --ci-timeout 5 2>/dev/null
+  jq -e '(.escalate_marker | startswith("regression runner absent from worktree")) and .ci.status=="passed"' "$TMP/d/integration-results.json" >/dev/null \
+    || { echo "FAIL D: an unsafe refresh did not escalate in CI mode"; jq -c '{escalate_marker,gates}' "$TMP/d/integration-results.json"; exit 1; }
+
+  # E: a guard mark that cannot run is a red record saying why, never a silent drop,
+  # and a green guard alone is not a gate that ran (local mode, no runner anywhere).
+  W4="$TMP/e-wt"; mkdir -p "$W4" "$TMP/e"
+  git -C "$W4" init -q -b main; git -C "$W4" config user.email t@t; git -C "$W4" config user.name t
+  echo x > "$W4/x.txt"; git -C "$W4" add -A; git -C "$W4" commit -qm base
+  BASE4=$(git -C "$W4" rev-parse HEAD)
+  E_CLAIMS='[{"name":"regression","command":"true","guard":true},{"name":"g-str","command":"true","guard":"true"},{"name":"g-empty","command":" ","guard":true},{"name":"g-ok","command":"true","guard":true}]'
+  "$GATE" --checkpoint-type integration --worktree-path "$W4" --base-ref "$BASE4" \
+    --claimed-gates "$E_CLAIMS" --state-json "$TMP/b-state.json" --out "$TMP/e" --final 2>/dev/null
+  jq -e '([.gates[].name]==["regression","g-ok","regression","g-str","g-empty"])
+    and .gates[0].result=="absent" and .gates[1].claimed_guard==true and .gates[1].result=="green"
+    and ([.gates[2:][] | select(.claimed_guard==true and .result=="red" and (.guard_refused|length>0))] | length)==3
+    and (.gates[2].guard_refused|test("reserved"))' "$TMP/e/integration-results.json" >/dev/null \
+    || { echo "FAIL E"; jq -c '[.gates[]|{name,result,guard_refused}]' "$TMP/e/integration-results.json"; exit 1; }
+  W4_TIP=$(git -C "$W4" rev-parse HEAD)
+  jq '.gates |= [.[] | select(.guard_refused == null)]' "$TMP/e/integration-results.json" > "$TMP/e/green-guard-only.json"
+  if "$ROOT/scripts/terminal-pairing.sh" --gate "$TMP/e/green-guard-only.json" --review-sha "$W4_TIP" > "$TMP/e/pair.out" 2>&1; then
+    echo "FAIL E: a green claimed guard over an absent suite paired"; cat "$TMP/e/pair.out"; exit 1
+  fi
+  grep -q "no gate ran" "$TMP/e/pair.out" || { echo "FAIL E: pairing refused for the wrong reason"; cat "$TMP/e/pair.out"; exit 1; }
+
   # C: the reviewer prompt names every kept gate log, and they stay out of artifacts.sha256.
   printf '# phase diff\n' > "$RD/phase.diff"; printf '# slice\n' > "$RD/slice.md"; : > "$RD/log.md"
   printf '{"runtime":"claude","roles":{"delegate":{"model":"opus"}}}\n' > "$RD/model-routing.json"
@@ -91,6 +126,6 @@ command: |
   done
   ! grep -q "gate-output" "$CTX/artifacts.sha256" || { echo "FAIL C: kept gate output became an artifact"; exit 1; }
   echo PASS
-expected: exit 0; stdout "PASS". A - in --gate-mode ci with CI green on the exact head, integration-results.json records gate_mode ci and canonical_source ci+regression-only, then the CI gate, then the run-dir regression gate (green, local_in_ci, runner_source run-dir, its stdout kept at gate-output/regression.stdout.log), then the two claimed gates marked "guard": true, re-run as claimed_guard records (one green, one red with exit 3 and its output kept under claimed-guard-02-*); under_declaration names the regression gate the claims left out; the package.json test script and the unmarked claimed gate never run. B - a branch that deletes its committed .bureau/regression/run.sh is red in CI mode (exit 127, runner_source missing). C - run-cold-reviewer.sh, staging that gate output from the source recipe, sends an integration prompt that names every kept log under $CTX/gate-output/, and artifacts.sha256 lists none of them. MUTATION - running the canonical resolution only in local mode (the pre-#176 else branch) fails A (no regression record, no ran-regression marker) and B; dropping `and not skip_manifest` makes A run npm; deleting the claimed-guard re-run fails A; dropping ${prompt_gate_output} from the integration prompt fails C.
+expected: exit 0; stdout "PASS". A - in --gate-mode ci with CI green on the exact head, integration-results.json records gate_mode ci and canonical_source ci+regression-only, then the CI gate, then the run-dir regression gate (green, local_in_ci, runner_source run-dir, its stdout kept at gate-output/regression.stdout.log), then the two claimed gates marked "guard": true, re-run as claimed_guard records (one green, one red with exit 3 and its output kept under claimed-guard-02-*); under_declaration names the regression gate the claims left out; the package.json test script and the unmarked claimed gate never run. B - a branch that deletes its committed .bureau/regression/run.sh is red in CI mode (exit 127, runner_source missing). D - an unsafe runner refresh (an unignored .bureau/ copy) escalates in CI mode as in local mode. E - a claimed guard named like a gate the gate records itself ("regression"), one whose guard value is the string "true", and one with a blank command each become a red claimed_guard record with guard_refused saying why; a valid guard re-runs green; terminal-pairing.sh refuses a final result whose only non-absent gate is a green claimed guard ("no gate ran"). C - run-cold-reviewer.sh, staging that gate output from the source recipe, sends an integration prompt that names every kept log under $CTX/gate-output/, and artifacts.sha256 lists none of them. MUTATION - running the canonical resolution only in local mode (the pre-#176 else branch) fails A (no regression record, no ran-regression marker) and B; dropping `and not skip_manifest` makes A run npm; deleting the claimed-guard re-run fails A; dropping ${prompt_gate_output} from the integration prompt fails C; skipping the guard_refused records or counting claimed_guard as a gate that ran in terminal-pairing.sh fails E; keeping the CI record in the escalate branch without the escalate marker fails D.
 phase: 176 · CI-mode gates keep local regression evidence for the cold reviewer
 owner: scripts/integration-gate.sh (CI-mode regression + claimed guards); scripts/run-cold-reviewer.sh (integration prompt)

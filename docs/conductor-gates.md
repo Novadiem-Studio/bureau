@@ -152,7 +152,10 @@ and the Envoy's whole-PR pass, not from the gates (Novadiem-Studio/bureau#92). S
 
 The Delegate picks the gate mode, not you. A routine phase or interval gate on a gate-pushed commit
 with CI runs in CI mode: `gh pr checks` fully green on the exact head SHA, polled with a
-deadline, pending treated as wait. The full local suite runs when the repo has no CI or no PR,
+deadline, pending treated as wait. CI stands in for the manifest gates only: the regression
+runner still runs locally at every CI-mode gate, and claimed gates you mark `"guard": true` (a
+protected-files `git diff --exit-code`, a one-line pin) are re-run in the worktree in either
+mode (#176). The full local suite runs when the repo has no CI or no PR,
 and when CI is red in a way that needs local diagnosis. The `post-merge` and `final` gates run it
 too, unless the project's own file declares `ci_covers_full_suite: true` in the
 ` ```json integration_gate``` ` block of `project-context.md`: CI runs the identical full suite (rheo-stream's CI runs it sharded in

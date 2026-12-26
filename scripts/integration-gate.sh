@@ -1570,27 +1570,45 @@ PY
   # toward under-declaration (that step ran above). Re-running it can only add
   # evidence; a red re-run shows a false claim. Unmarked claimed gates are
   # still never run. Each log goes under its own claimed-guard-NN-* name, so a
-  # guard can never overwrite a canonical gate log.
+  # guard can never overwrite a canonical gate log. A claim carrying a guard key
+  # that cannot run (guard not exactly true, no name or command, or a name the
+  # gate itself records) becomes a red record saying why, never a silent drop.
   GUARD_GATES_JSON="$(python3 - "$CLAIMED_GATES_JSON" <<'PY'
 import json, sys
+RESERVED = {"ci", "regression", "risk-coverage", "ci-final-veto"}
 try:
     claimed = json.loads(sys.argv[1]).get("gates", [])
 except Exception:
     claimed = []
-guards = []
+guards, refused = [], []
 for g in claimed:
-    if (isinstance(g, dict) and g.get("guard") is True
-            and isinstance(g.get("name"), str) and g["name"]
-            and isinstance(g.get("command"), str) and g["command"].strip()):
-        guards.append({"name": g["name"], "command": g["command"],
-                       "log_slug": "claimed-guard-%02d-%s" % (len(guards) + 1, g["name"])})
-print(json.dumps({"gates": guards}))
+    if not isinstance(g, dict) or "guard" not in g or g.get("guard") is False:
+        continue
+    name, cmd = g.get("name"), g.get("command")
+    why = ""
+    if g.get("guard") is not True:
+        why = "guard must be the JSON value true, got %s" % json.dumps(g.get("guard"))[:80]
+    elif not isinstance(name, str) or not name.strip():
+        why = "a guard needs a nonempty string name"
+    elif not isinstance(cmd, str) or not cmd.strip():
+        why = "a guard needs a nonempty string command"
+    elif name.strip().lower() in RESERVED or name.startswith("npm-"):
+        why = "the name %s is reserved for a gate the integration gate records itself" % json.dumps(name)
+    if why:
+        refused.append({"name": name if isinstance(name, str) and name else "(unnamed guard)",
+                        "command": cmd if isinstance(cmd, str) else "", "exit_code_branch": 2,
+                        "result": "red", "claimed_guard": True, "guard_refused": why})
+        continue
+    guards.append({"name": name, "command": cmd,
+                   "log_slug": "claimed-guard-%02d-%s" % (len(guards) + 1, name)})
+print(json.dumps({"gates": guards, "refused": refused}))
 PY
 )"
   case "$GUARD_GATES_JSON" in
-    '{"gates": []}'|'') ;;
+    '{"gates": [], "refused": []}'|'') ;;
     *)
       GUARD_RESULTS="$(run_gates "$GUARD_GATES_JSON")"
+      [ -n "$GUARD_RESULTS" ] || GUARD_RESULTS='[]' 
       # Fail closed: a marked guard with no record becomes a red gate.
       GATE_RESULTS_JSON="$(python3 - "$GATE_RESULTS_JSON" "$GUARD_GATES_JSON" "$GUARD_RESULTS" <<'PY'
 import json, sys
@@ -1608,6 +1626,8 @@ for i, w in enumerate(want):
     g["claimed_guard"] = True
     g["source"] = "claimed: a build-defined command, re-run by the gate"
     gates.append(g)
+for r in json.loads(sys.argv[2]).get("refused", []):
+    gates.append(r)
 print(json.dumps(gates))
 PY
 )"
@@ -1933,6 +1953,30 @@ PY
 
   # ── BRANCH TIP SHA ────────────────────────────────────────────────────
   BRANCH_TIP="$(git -C "$REQ_WORKTREE_PATH" rev-parse HEAD 2>/dev/null || echo unknown)"
+
+  # Issue #176: in CI mode the regression gate and claimed guards run after the
+  # CI read. If HEAD moved meanwhile, CI and the local gates judged different
+  # commits: the CI record turns red (head_moved), the same rule as #154.
+  if [ "$EFFECTIVE_MODE" = "ci" ]; then
+    GATE_RESULTS_JSON="$(python3 - "$GATE_RESULTS_JSON" "$BRANCH_TIP" <<'PY'
+import json, sys
+raw, tip = sys.argv[1:3]
+try:
+    gates = json.loads(raw)
+    for g in gates:
+        if isinstance(g, dict) and g.get("name") == "ci" and g.get("result") == "green":
+            read_for = str(g.get("head_sha") or "")
+            if not read_for or read_for != tip:
+                g.update({"result": "red", "exit_code_branch": 2, "ci_status": "head_moved",
+                          "detail": "CI was read for %s but the worktree HEAD is now %s after the "
+                                    "local gates ran; run the gate again on the new head"
+                                    % (read_for[:12] or "an unknown commit", tip[:12])})
+    print(json.dumps(gates))
+except Exception:
+    print(raw)
+PY
+)"
+  fi
 
   # ── BUREAU-LITE COVERAGE GATE (workflows/bureau-lite.md step 10) ──────
   # A run that uses bureau-lite routes its per-unit cold reviews on

@@ -3612,9 +3612,9 @@ PY
 # the reviewer read set by default. They stay out of artifacts.sha256: evidence to
 # read on demand, not artifacts the reviewer must read in full and list.
 gate_output_text() {
-  python3 - "$CTX/gate-output" "$1/gate-output" <<'PY'
+  python3 - "$1/gate-output" <<'PY'
 import os, sys
-live, shown = sys.argv[1:3]
+live = shown = sys.argv[1]
 names = []
 if os.path.isdir(live):
     for base, dirs, files in os.walk(live):

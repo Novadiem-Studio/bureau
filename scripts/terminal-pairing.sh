@@ -101,8 +101,10 @@ if red:
     problems.append("red gate(s): %s" % ", ".join(map(str, red)))
 # Issue #149: a final-gate CI veto record (ci_veto true) can only veto. It never counts as
 # a gate that ran, so a green veto over an all-absent local suite still has no gate ran.
+# Issue #176: a claimed guard is a build-defined command; a green one never counts
+# as a gate that ran either (a red one still blocks, above).
 ran = [x for x in gates if not is_absent(x)
-       and not (isinstance(x, dict) and x.get("ci_veto") is True)]
+       and not (isinstance(x, dict) and (x.get("ci_veto") is True or x.get("claimed_guard") is True))]
 if gates and not ran:
     names = ", ".join(map(str, absent))
     if len(absent) == len(gates):
