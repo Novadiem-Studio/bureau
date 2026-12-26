@@ -2029,8 +2029,14 @@ import json, os, sys
 gates_raw, cov_path, rc, outdir = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 try:
     gates = json.loads(gates_raw)
+    if not isinstance(gates, list):
+        raise ValueError("not a list")
 except Exception:
-    gates = []
+    # Issue #176: never rebuild a lost gate list around this one record (a lone
+    # green coverage record would read as a gate that ran). Pass it through
+    # unchanged; the guarded final write turns it into an escalate record.
+    print(gates_raw)
+    sys.exit(0)
 try:
     with open(cov_path) as fh:
         cov = json.load(fh)

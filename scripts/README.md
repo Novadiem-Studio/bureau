@@ -555,7 +555,7 @@ such as `git diff --exit-code <base> -- <protected files>`) is re-run in the wor
 mode and recorded with `claimed_guard: true` and its output under
 `gate-output/claimed-guard-NN-<name>.*.log`. It is a build-defined command: it never joins the
 canonical set or `under_declaration`. A red re-run is a false claim, and like any red gate it
-blocks pairing. A guard claim never counts as declaring a canonical gate in `under_declaration`. At most 12 guards run, each record with an 8-line tail (full logs stay in `gate-output/`). Unmarked claimed gates are still never run.
+blocks pairing, and a green one never counts as a gate that ran. `terminal-pairing.sh` also refuses a CI-mode final result with no `regression` record ("ci-mode gate recorded no regression gate"). A guard claim never counts as declaring a canonical gate in `under_declaration`. At most 12 guards run, each record with an 8-line tail (full logs stay in `gate-output/`). Unmarked claimed gates are still never run.
 When `--gate-mode ci --final` falls back to the local suite, the gate still reads `gh pr checks`
 once, with no waiting, for the PR whose head equals the worktree HEAD, and appends it as a last
 gate `ci-final-veto` (#149). It is an extra veto, never a stand-in: green only when no check

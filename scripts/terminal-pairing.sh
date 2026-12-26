@@ -105,6 +105,12 @@ if red:
 # as a gate that ran either (a red one still blocks, above).
 ran = [x for x in gates if not is_absent(x)
        and not (isinstance(x, dict) and (x.get("ci_veto") is True or x.get("claimed_guard") is True))]
+# Issue #176: a CI-mode gate always records the regression gate it ran locally
+# (green, red or absent). Without one the local evidence was lost: never pair.
+if g.get("gate_mode") == "ci" and not any(
+        isinstance(x, dict) and x.get("name") == "regression" and not x.get("claimed_guard")
+        and not x.get("local_only") for x in gates):
+    problems.append("ci-mode gate recorded no regression gate")
 if gates and not ran:
     names = ", ".join(map(str, absent))
     if len(absent) == len(gates):
