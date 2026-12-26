@@ -458,8 +458,8 @@ try:
             "duration_s": int(time.time() - t0),
             "stdout_path": out_rel,
             "stderr_path": err_rel,
-            "stdout_tail": tail(out_path),
-            "stderr_tail": tail(err_path, 20),
+            "stdout_tail": tail(out_path, g.get("tail_lines", 30)),
+            "stderr_tail": tail(err_path, min(20, g.get("tail_lines", 20))),
         }
         if output_error:
             entry["output_error"] = output_error
@@ -1550,9 +1550,12 @@ under = []
 try:
     gate_results = json.loads(sys.argv[1])
     claimed_data = json.loads(sys.argv[2])
-    claimed = claimed_data.get("gates", [])
-    claimed_names = {g.get("name", "") for g in claimed if isinstance(g, dict)}
-    claimed_cmds  = {g.get("command", "") for g in claimed if isinstance(g, dict)}
+    # A claim carrying a guard mark is a check for the gate to re-run, not a
+    # declaration of a canonical gate (#176), so it cannot hide one either.
+    claimed = [g for g in claimed_data.get("gates", [])
+               if isinstance(g, dict) and ("guard" not in g or g.get("guard") is False)]
+    claimed_names = {g.get("name", "") for g in claimed}
+    claimed_cmds  = {g.get("command", "") for g in claimed}
     for g in gate_results:
         if g["name"] == "ci" or g.get("local_only"):
             continue
@@ -1578,6 +1581,10 @@ PY
   GUARD_GATES_JSON="$(python3 - "$CLAIMED_GATES_JSON" <<'PY'
 import json, sys
 RESERVED = {"ci", "regression", "risk-coverage", "ci-final-veto"}
+# Records travel between steps as command-line arguments, so guard records are
+# kept small: at most MAX_GUARDS of them, each with an 8-line tail (full logs stay
+# in gate-output/).
+MAX_GUARDS = 12
 try:
     claimed = json.loads(sys.argv[1]).get("gates", [])
 except Exception:
@@ -1596,13 +1603,21 @@ for g in claimed:
         why = "a guard needs a nonempty string command"
     elif name.strip().lower() in RESERVED or name.startswith("npm-"):
         why = "the name %s is reserved for a gate the integration gate records itself" % json.dumps(name)
+    elif len(guards) >= MAX_GUARDS:
+        why = "more than %d claimed guards; this one was not run" % MAX_GUARDS
     if why:
-        refused.append({"name": name if isinstance(name, str) and name else "(unnamed guard)",
-                        "command": cmd if isinstance(cmd, str) else "", "exit_code_branch": 2,
+        refused.append({"name": (name if isinstance(name, str) and name else "(unnamed guard)")[:200],
+                        "command": (cmd if isinstance(cmd, str) else "")[:2000], "exit_code_branch": 2,
                         "result": "red", "claimed_guard": True, "guard_refused": why})
         continue
-    guards.append({"name": name, "command": cmd,
+    guards.append({"name": name, "command": cmd, "tail_lines": 8,
                    "log_slug": "claimed-guard-%02d-%s" % (len(guards) + 1, name)})
+if len(refused) > MAX_GUARDS:
+    extra = len(refused) - MAX_GUARDS
+    refused = refused[:MAX_GUARDS] + [{
+        "name": "(more refused guards)", "command": "", "exit_code_branch": 2,
+        "result": "red", "claimed_guard": True,
+        "guard_refused": "%d more guard marks could not run and are not listed" % extra}]
 print(json.dumps({"gates": guards, "refused": refused}))
 PY
 )"
@@ -1966,7 +1981,8 @@ raw, tip = sys.argv[1:3]
 try:
     gates = json.loads(raw)
     for g in gates:
-        if isinstance(g, dict) and g.get("name") == "ci" and g.get("result") == "green":
+        if (isinstance(g, dict) and g.get("name") == "ci" and g.get("result") == "green"
+                and not g.get("local_only") and "ci_status" in g):
             read_for = str(g.get("head_sha") or "")
             if not read_for or read_for != tip:
                 g.update({"result": "red", "exit_code_branch": 2, "ci_status": "head_moved",
