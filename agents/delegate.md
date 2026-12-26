@@ -402,7 +402,10 @@ For each return from the Conductor, parse the CONDUCTOR-RETURN block (schema in
      awk '/^# COLD-REVIEWER-MODE:BEGIN/,/^# COLD-REVIEWER-MODE:END/' \
        "$ROOT/agents/delegate.md" > "$CTX/delegate-reviewer.md"
      ```
-   - `integration-results.json` — integration checkpoints only.
+   - `integration-results.json` — integration checkpoints only. List each file of the
+     gate-source `gate-output/` too, as `gate-output/<name>`; the stager adds any you leave
+     out from the `gate-output/` beside the listed result (#176), and the reviewer prompt
+     names them as evidence to read on demand, never as artifacts.
    - `artifact.sha256` and `artifacts.sha256` — do NOT write these yourself;
      `run-cold-reviewer.sh` computes the primary artifact's digest and the whole packet's manifest from current source bytes
      and writes both into `$CTX` at spawn time (bridge v2 §9), and reports `artifact_sha256`,

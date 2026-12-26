@@ -477,6 +477,19 @@ try:
                  if l.startswith("BUREAU-SUITE:")]
         if suite:
             entry["suite"] = suite[-1]
+        # Issue #176: a record with max_record_bytes (a claimed guard) is cut to
+        # that size: the command first, then its tails, so N of them stay within
+        # the argument limit the gate list travels through. Full logs stay on disk.
+        cap = g.get("max_record_bytes")
+        if cap:
+            if len(json.dumps(entry)) > cap:
+                entry["command"] = entry["command"][:500]
+            while len(json.dumps(entry)) > cap and (entry["stdout_tail"] or entry["stderr_tail"]):
+                key = "stdout_tail" if len(entry["stdout_tail"]) >= len(entry["stderr_tail"]) else "stderr_tail"
+                entry[key] = entry[key][1:]
+            entry["record_capped"] = len(json.dumps(entry)) > cap or None
+            if entry["record_capped"] is None:
+                del entry["record_capped"]
         results.append(entry)
 except Exception:
     results = []
@@ -1582,8 +1595,8 @@ PY
 import json, sys
 RESERVED = {"ci", "regression", "risk-coverage", "ci-final-veto"}
 # Records travel between steps as command-line arguments, so guard records are
-# kept small: at most MAX_GUARDS of them, each with an 8-line tail (full logs stay
-# in gate-output/).
+# kept small: at most MAX_GUARDS of them, each cut to 4096 serialized bytes
+# (full logs stay in gate-output/).
 MAX_GUARDS = 12
 try:
     claimed = json.loads(sys.argv[1]).get("gates", [])
@@ -1599,6 +1612,8 @@ for g in claimed:
         why = "guard must be the JSON value true, got %s" % json.dumps(g.get("guard"))[:80]
     elif not isinstance(name, str) or not name.strip():
         why = "a guard needs a nonempty string name"
+    elif len(name) > 100:
+        why = "a guard name must be at most 100 characters"
     elif not isinstance(cmd, str) or not cmd.strip():
         why = "a guard needs a nonempty string command"
     elif name.strip().lower() in RESERVED or name.startswith("npm-"):
@@ -1610,7 +1625,7 @@ for g in claimed:
                         "command": (cmd if isinstance(cmd, str) else "")[:2000], "exit_code_branch": 2,
                         "result": "red", "claimed_guard": True, "guard_refused": why})
         continue
-    guards.append({"name": name, "command": cmd, "tail_lines": 8,
+    guards.append({"name": name, "command": cmd, "tail_lines": 8, "max_record_bytes": 4096,
                    "log_slug": "claimed-guard-%02d-%s" % (len(guards) + 1, name)})
 if len(refused) > MAX_GUARDS:
     extra = len(refused) - MAX_GUARDS
