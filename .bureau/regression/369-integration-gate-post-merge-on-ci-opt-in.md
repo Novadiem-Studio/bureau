@@ -48,12 +48,13 @@ command: |
       --claimed-gates '[]' --state-json "$TMP/$st" --out "$TMP/$c" \
       --gate-mode ci --ci-poll 1 --ci-timeout 3 "$@" 2>/dev/null
   }
-  ci_with_docker() {  # <case> <reason regex>: CI decided, the local-only gate ran
-    jq -e --arg re "$2" '.final_gate==false and .gate_mode=="ci" and .canonical_source=="ci+local-only"
+  ci_with_docker() {  # <case> <reason regex>: CI decided, the local-only gate ran, the absent runner is recorded (#176)
+    jq -e --arg re "$2" '.final_gate==false and .gate_mode=="ci" and .canonical_source=="ci+local-only+regression-absent"
       and (.gate_mode_reason|test($re))
       and (.gate_mode_reason|test("ci_covers_full_suite: true in .*project-context.md.*docker smoke.*CI green on the exact head commit"))
-      and ([.gates[].name]==["ci","docker smoke"])
-      and (.gates[0].result=="green") and (.gates[1].result=="green" and .gates[1].local_only==true)' \
+      and ([.gates[].name]==["ci","docker smoke","regression"])
+      and (.gates[0].result=="green") and (.gates[1].result=="green" and .gates[1].local_only==true)
+      and (.gates[2].result=="absent" and .gates[2].local_in_ci==true and .gates[2].exit_code_branch==null)' \
       "$TMP/$1/integration-results.json" >/dev/null \
       || { echo "FAIL $1"; jq -c '{gate_mode,canonical_source,gate_mode_reason}' "$TMP/$1/integration-results.json"; exit 1; }
     [ -s "$TMP/ran-docker" ] || { echo "FAIL $1: the local-only gate did not run"; exit 1; }
@@ -68,7 +69,7 @@ command: |
   # A: base-ref file opts in, a merge since the last gate => CI on the exact head, local-only gate runs.
   gate on "$BASE" st-none.json --since-ref "$GATED"
   ci_with_docker on '^post-merge gate on CI \(merge commit\(s\) since the last gate'
-  grep -q "docker smoke ok" "$TMP/on/gate-output/docker_smoke.stdout.log"
+  grep -q "docker smoke ok" "$TMP/on/gate-output/local-only-01-docker_smoke.stdout.log"
   # A2: --post-merge with no earlier gate to diff from => the same.
   gate flag "$BASE" st-none.json --post-merge
   ci_with_docker flag '^post-merge gate on CI \(post-merge gate \(--post-merge\)'
@@ -108,9 +109,10 @@ command: |
   local_with nul 'local_only_gates in .* is malformed'
   # G: a routine gate (no merge, no --post-merge) is unaffected: plain CI, no local-only gates.
   gate routine "$BASE" st-none.json --since-ref HEAD
-  jq -e '.gate_mode=="ci" and .canonical_source=="ci" and ([.gates[].name]==["ci"])
+  jq -e '.gate_mode=="ci" and .canonical_source=="ci+regression-absent" and ([.gates[].name]==["ci","regression"])
+    and .gates[1].result=="absent"
     and .gate_mode_reason=="CI green on the exact head commit"' "$TMP/routine/integration-results.json" >/dev/null
   echo PASS
-expected: exit 0; stdout "PASS". The worktree has no local regression runner (bureau-manifold's shape, where every post-merge gate used to run nothing). A post-merge gate is a merge in --since-ref..HEAD, an unresolvable --since-ref, or --post-merge. A - with the base-ref project file declaring ci_covers_full_suite: true, a post-merge gate in --gate-mode ci is decided by CI on the exact head (gate_mode ci, canonical_source ci+local-only, final_gate false, a reason starting "post-merge gate on CI" that names the merge, the project file and the local-only gate), and the "docker smoke" local-only gate runs, green, output kept. A2 - --post-merge alone does the same. A3 - an unresolvable --since-ref with the opt-in does too. C - pending at the deadline is red (124). B - without the opt-in each of the three still chooses the local suite with the old reason plus why the opt-in does not apply. D - a run branch that carries an opted-in project-context.md while --base-ref has none stays local (the base-ref copy is read). E - a state.json copy missing a local-only gate and F - one that flips the opt-in both stay local. H - duplicate local-only gate names, and an explicit null local_only_gates, are malformed and stay local. G - a routine gate with no merge runs plain CI and no local-only gates. MUTATION - deleting the opt-in check from the post-merge branch (always local) fails A, A2, A3; skipping it (always CI) fails B, D, E, F; reading HEAD or state.json instead of the base-ref file fails D and F; not recording local_only for the post-merge path fails A.
+expected: exit 0; stdout "PASS". The worktree has no local regression runner (bureau-manifold's shape, where every post-merge gate used to run nothing). A post-merge gate is a merge in --since-ref..HEAD, an unresolvable --since-ref, or --post-merge. A - with the base-ref project file declaring ci_covers_full_suite: true, a post-merge gate in --gate-mode ci is decided by CI on the exact head (gate_mode ci, canonical_source ci+local-only+regression-absent, the missing runner recorded as an absent regression gate marked local_in_ci per issue #176, final_gate false, a reason starting "post-merge gate on CI" that names the merge, the project file and the local-only gate), and the "docker smoke" local-only gate runs, green, output kept. A2 - --post-merge alone does the same. A3 - an unresolvable --since-ref with the opt-in does too. C - pending at the deadline is red (124). B - without the opt-in each of the three still chooses the local suite with the old reason plus why the opt-in does not apply. D - a run branch that carries an opted-in project-context.md while --base-ref has none stays local (the base-ref copy is read). E - a state.json copy missing a local-only gate and F - one that flips the opt-in both stay local. H - duplicate local-only gate names, and an explicit null local_only_gates, are malformed and stay local. G - a routine gate with no merge runs plain CI and no local-only gates (the absent regression gate is still recorded). MUTATION - deleting the opt-in check from the post-merge branch (always local) fails A, A2, A3; skipping it (always CI) fails B, D, E, F; reading HEAD or state.json instead of the base-ref file fails D and F; not recording local_only for the post-merge path fails A.
 phase: 170 · post-merge integration gate on CI (ci_covers_full_suite)
 owner: scripts/integration-gate.sh (post-merge opt-in from the project file + divergence check)

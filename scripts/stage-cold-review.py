@@ -103,6 +103,23 @@ def main():
             reject("source recipe missing " + required)
     if mode == "integration" and "integration-results.json" not in files:
         reject("integration review requires current integration-results.json source")
+    if mode == "integration":
+        # Issue #176: the kept gate output beside the gate result is staged by
+        # default, so the reviewer reads the full logs even when the recipe lists
+        # only the result. A file whose name the packet rules forbid is left out;
+        # its record still carries its tail.
+        result_sources = sources["files"]["integration-results.json"]
+        gate_dir = Path(result_sources[-1]).parent / "gate-output"
+        if len(result_sources) == 1 and gate_dir.is_dir() and not gate_dir.is_symlink():
+            for path in sorted(gate_dir.iterdir()):
+                name = "gate-output/" + path.name
+                low = path.name.lower()
+                if (name in files or path.is_symlink() or not path.is_file() or
+                        low == "log.md" or "transcript" in low or "verdict" in low or
+                        "log-slice" in low or
+                        any(ord(c) < 32 or ord(c) == 127 or c == "\\" for c in path.name)):
+                    continue
+                files[name] = read_file(path)
     if mode == "routine" and any(p == "integration-results.json" or p.startswith("gate-output/") for p in files):
         reject("routine packet must not inherit integration evidence")
     files["bureau-agents.md"] = read_file(root / "AGENTS.md")

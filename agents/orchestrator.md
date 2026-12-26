@@ -848,7 +848,8 @@ gate-point:      phase | interval | post-merge | final   # integration subtype o
 # NOTE: each element of claimed-gates below MUST be an object with "name"/
 # "command" keys. A bare-string element is not a valid claim — integration-gate.sh
 # drops it and records the shape problem in errors[] rather than silently
-# counting it (issue #74).
+# counting it (issue #74). Add "guard": true to a quick self-contained check (a protected-files
+# git diff, a pin; never a suite or a command needing a secret): the gate re-runs it (#176).
 claimed-gates:   [<single-line inline JSON array of {"name","command",...} objects>]   # integration subtype only (cross-check input)
 # genuine-fork adds:
 escalation-reason: <one line>

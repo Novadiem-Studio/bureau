@@ -334,6 +334,10 @@ For each return from the Conductor, parse the CONDUCTOR-RETURN block (schema in
      `since-ref..HEAD` holds a merge commit, but with no `--since-ref` (the run's first gate)
      only `--post-merge` tells it, so never drop the flag: without it a project with no opt-in
      gets a plain CI gate instead of the local suite.
+   - Every CI-mode gate still runs the regression runner here and re-runs claimed gates marked
+     `"guard": true` (#176), so the cold reviewer reads local evidence, never the build's word.
+     Where the regression suite is the one CI also runs (the bureau's own repo), each CI-mode
+     gate runs that suite twice; that is the price of the evidence.
    - `--gate-mode local` for a repo with no CI, and to diagnose a CI red
      locally (re-run the same checkpoint in local mode; the second `integration-results.json`
      replaces the first). A local re-run of a final gate to diagnose a CI red is diagnostic
@@ -398,7 +402,10 @@ For each return from the Conductor, parse the CONDUCTOR-RETURN block (schema in
      awk '/^# COLD-REVIEWER-MODE:BEGIN/,/^# COLD-REVIEWER-MODE:END/' \
        "$ROOT/agents/delegate.md" > "$CTX/delegate-reviewer.md"
      ```
-   - `integration-results.json` — integration checkpoints only.
+   - `integration-results.json` — integration checkpoints only. List each file of the
+     gate-source `gate-output/` too, as `gate-output/<name>`; the stager adds any you leave
+     out from the `gate-output/` beside the listed result (#176), and the reviewer prompt
+     names them as evidence to read on demand, never as artifacts.
    - `artifact.sha256` and `artifacts.sha256` — do NOT write these yourself;
      `run-cold-reviewer.sh` computes the primary artifact's digest and the whole packet's manifest from current source bytes
      and writes both into `$CTX` at spawn time (bridge v2 §9), and reports `artifact_sha256`,
@@ -766,12 +773,24 @@ or broke is not absent: the gate records it red (`runner_source: "missing"`,
 `runner_source: "run-dir"` ran a runner outside the reviewed diff: note it in
 Uncertainties with its `runner_path` and `runner_sha256`.
 
+In `gate_mode: "ci"` the `ci` record stands in for the manifest gates only. The
+regression gate still runs on this host and follows it, marked `local_in_ci: true`
+(issue #176); the rules above apply to it unchanged. A `ci`-mode result with no
+`regression` record at all is missing evidence, not a pass: emit `escalate` with
+Escalation "ci-mode gate recorded no local regression gate". An entry with
+`claimed_guard: true` is a check the build named and the gate re-ran: it is not
+canonical, but a failed one means the build claimed a check that does not hold, so
+it is a blocking finding like any failed gate. The full stdout and stderr of every
+gate that ran here are staged under `gate-output/` and named in your prompt; read a
+log whenever a record or its tail leaves a question open, and cite it.
+
 For every other entry: if `exit_code_branch != 0`, the gate failed.
 - If the entry carries `flaky: true`, flag it in Uncertainties ("known-flaky gate
   <name> failed on re-run — not blocking per known-flaky-gates list") rather than
   emitting revise. (OQ-B14-4 demotion.)
 - Otherwise, a failed gate is a blocking finding. A proceed verdict requires all
-  canonical gates to pass (exit 0), be demoted as flaky, or be absent, with at
+  canonical gates to pass (exit 0), be demoted as flaky, or be absent (a red
+  `claimed_guard` is never demoted and always blocks), with at
   least one gate that ran.
 
 Also read `integration-results.json#under_declaration` (canonical gates the build
