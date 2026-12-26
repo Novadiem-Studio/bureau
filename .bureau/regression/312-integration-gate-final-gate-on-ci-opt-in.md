@@ -71,7 +71,7 @@ command: |
   # B: the base-ref project file opts in and state.json's copy matches => CI, local-only gate runs.
   gate on st-on.json
   ci_with_docker on
-  grep -q "docker smoke ok" "$TMP/on/gate-output/docker_smoke.stdout.log"
+  grep -q "docker smoke ok" "$TMP/on/gate-output/local-only-01-docker_smoke.stdout.log"
   # B2: state.json carries no copy at all => the project file alone decides (still CI).
   gate nocopy st-none.json
   ci_with_docker nocopy

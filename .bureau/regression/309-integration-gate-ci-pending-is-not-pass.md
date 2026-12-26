@@ -64,10 +64,12 @@ command: |
 
   # Case C: one failed check with another still pending => red at once (exit 1), failure named.
   rm -f "$FK/count" "$FK/checks.1" "$FK/checks.2"; echo "$FAIL_JSON" > "$FK/checks"
+  rm -f "$TMP/ran-local"
   gate c 30
   jq -e '.gates[0].result=="red" and .gates[0].exit_code_branch==1 and .ci.status=="failed"
     and .ci.failed==["tests"] and .ci.polls==1 and .gate_mode=="ci"
-    and .gates[1].name=="regression" and .gates[1].local_in_ci==true' "$TMP/c/integration-results.json" >/dev/null
+    and .gates[1].name=="regression" and .gates[1].local_in_ci==true
+    and .gates[1].result=="green" and .gates[1].exit_code_branch==0' "$TMP/c/integration-results.json" >/dev/null
   [ -e "$TMP/ran-local" ] || { echo "FAIL: a red CI skipped the local regression runner (#176)"; exit 1; }
   echo PASS
 expected: exit 0; stdout "PASS". Case A - a deliberately slow first poll (3 s) still pending past a 2 s deadline gives a red gate (exit_code_branch 124, ci.status pending_timeout, ci.pending ["aggregate"], a reason saying pending is not a pass) after exactly one poll, waited_s reaches the deadline, and the gate stays in CI mode rather than falling back to the local suite (the regression gate follows the CI record, marked local_in_ci, issue #176). Case B - pending on polls 1 and 2 and green on poll 3 gives a green gate after exactly 3 polls, so the gate waits rather than failing early. Case C - a failed check beside a pending one is red on the first poll (exit 1, ci.failed ["tests"]), and the local regression runner still runs after the red CI record (#176). MUTATION - classifying an unfinished check as passed (e.g. letting poll_once return "passed" whenever no check failed) turns Case A green; breaking out of the loop on "pending" turns Case B red.

@@ -69,7 +69,7 @@ command: |
   # A: base-ref file opts in, a merge since the last gate => CI on the exact head, local-only gate runs.
   gate on "$BASE" st-none.json --since-ref "$GATED"
   ci_with_docker on '^post-merge gate on CI \(merge commit\(s\) since the last gate'
-  grep -q "docker smoke ok" "$TMP/on/gate-output/docker_smoke.stdout.log"
+  grep -q "docker smoke ok" "$TMP/on/gate-output/local-only-01-docker_smoke.stdout.log"
   # A2: --post-merge with no earlier gate to diff from => the same.
   gate flag "$BASE" st-none.json --post-merge
   ci_with_docker flag '^post-merge gate on CI \(post-merge gate \(--post-merge\)'

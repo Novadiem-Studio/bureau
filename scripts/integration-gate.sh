@@ -1176,7 +1176,9 @@ except Exception:
     GATE_RESULTS_JSON="$(python3 -c 'import json,sys; g=json.loads(sys.argv[1])["gate"]; assert isinstance(g, dict); print(json.dumps([g]))' "$MODE_JSON" 2>/dev/null \
       || echo '[{"name": "ci", "command": "gh pr checks", "exit_code_branch": 2, "result": "red", "ci_status": "unreadable"}]')"
     # A CI-mode final or post-merge gate still runs the project's local-only gates here.
-    LOCAL_ONLY_JSON="$(python3 -c 'import json,sys; print(json.dumps({"gates": json.loads(sys.argv[1]).get("local_only") or []}))' "$MODE_JSON" 2>/dev/null || echo '{"gates": []}')"
+    # Each local-only log gets its own local-only-NN-* name, so a project gate named
+    # like the regression gate cannot have its output overwritten by it (#176).
+    LOCAL_ONLY_JSON="$(python3 -c 'import json,sys; g=json.loads(sys.argv[1]).get("local_only") or []; print(json.dumps({"gates": [dict(e, log_slug="local-only-%02d-%s" % (i + 1, e["name"])) for i, e in enumerate(g)]}))' "$MODE_JSON" 2>/dev/null || echo '{"gates": []}')"
     case "$LOCAL_ONLY_JSON" in
       '{"gates": []}') ;;
       *)
@@ -2047,7 +2049,8 @@ try:
     entries = data.get("results", []) if kind == "pre_existing" else data
     for g in entries:
         if (not isinstance(g, dict) or g.get("name") not in flaky_names
-                or g.get("missing_reason") or g.get("name") == "risk-coverage"):
+                or g.get("missing_reason") or g.get("name") == "risk-coverage"
+                or g.get("claimed_guard")):
             continue
         if kind == "pre_existing":
             # pre_existing entries carry exit codes, not a result.

@@ -786,7 +786,8 @@ For every other entry: if `exit_code_branch != 0`, the gate failed.
   <name> failed on re-run — not blocking per known-flaky-gates list") rather than
   emitting revise. (OQ-B14-4 demotion.)
 - Otherwise, a failed gate is a blocking finding. A proceed verdict requires all
-  canonical gates to pass (exit 0), be demoted as flaky, or be absent, with at
+  canonical gates to pass (exit 0), be demoted as flaky, or be absent (a red
+  `claimed_guard` is never demoted and always blocks), with at
   least one gate that ran.
 
 Also read `integration-results.json#under_declaration` (canonical gates the build
