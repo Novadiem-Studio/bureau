@@ -117,7 +117,7 @@ Never substitute these or similar:
 |---|---|---|
 | The Visionary | Human male (Robin — see reference photo) | Different person, wizard king, duplicate figure |
 | The Conductor | Living-current being (human-shaped) | Elf, wizard, all-white priest robes, golden light statue |
-| Analizer 2000 | Bronze / warm-gold vintage robot | Human, android fashion model |
+| The Analyst | Bronze / warm-gold vintage robot | Human, android fashion model |
 | The Architect | Silver-grey stellar being | Elf, Legolas, blue-skinned fantasy mage |
 | The Spellwright | Holographic feminine being | Generic wizard, crystalline princess only |
 | The Challenger | **Small male imp** | Human woman, leather-jacket strategist, demon |
@@ -155,7 +155,7 @@ Render as: brass-and-enamel seal, architectural relief, illuminated wall plaque,
 ### Ensemble composition (character roster cover)
 
 ```
-Top row:    ANALIZER 2000 | THE ARCHITECT | THE SPELLWRIGHT | THE CHALLENGER
+Top row:    THE ANALYST | THE ARCHITECT | THE SPELLWRIGHT | THE CHALLENGER
 Center:     THE VISIONARY | THE CONDUCTOR | THE COUNSELOR
 Bottom row: THE CLERIC | THE MAGE | THE SYSTEMSMITH | THE MECHANIC
 Right side: THE ARCHIVE (shelf — not a person)
@@ -242,7 +242,7 @@ These elements are **architectural invariant** for **THE ENGINE**, workshop scen
 
 ### Workshop scene composition (unified environment — preferred for tone)
 
-One continuous institutional hall. Busy but purposeful — every specialist **actively at work**. The workshop **responds visibly** to The Conductor's gestures (routes shift, connections activate, Archive artifacts reorganize, **pneumatic capsules fire down the tubes**). Artifacts physically travel: a spec leaves the Analizer's desk in a brass capsule and whooshes to the Archive; the tube network is the visible counterpart of the routing field.
+One continuous institutional hall. Busy but purposeful — every specialist **actively at work**. The workshop **responds visibly** to The Conductor's gestures (routes shift, connections activate, Archive artifacts reorganize, **pneumatic capsules fire down the tubes**). Artifacts physically travel: a spec leaves the Analyst's desk in a brass capsule and whooshes to the Archive; the tube network is the visible counterpart of the routing field.
 
 **Placement guide (approximate — adjust for composition):**
 
@@ -250,7 +250,7 @@ One continuous institutional hall. Busy but purposeful — every specialist **ac
 |---|---|---|
 | Back / by windows | **The Visionary** | Command workstation — **eyes on his own monitors/plans**, not gazing at the room |
 | Center | **The Conductor** | Circular orchestration platform / rotunda dais — **actively regulating flow** (see Conductor motion). **Above the platform:** abstract hologlyphs (routing sigils, lane geometry — not literal faces; see *Locked workshop motifs*) |
-| Left | **Analizer 2000** | Desk, floating diagram screens |
+| Left | **The Analyst** | Desk, floating diagram screens |
 | Left-rear | **The Architect** | Orrery, star charts, celestial instruments |
 | Center-float | **The Spellwright** | Weaving script-streams in the air |
 | Upper-right | **The Challenger** | High desk or paper-stack perch, magnifying glass |
@@ -335,7 +335,7 @@ Copy below is **canon for posters and workshop scenes**. Most of it already live
 |---|---|
 | The Visionary | THE VISIONARY — THE HUMAN |
 | The Conductor | THE CONDUCTOR — REGULATOR OF FLOW |
-| Analizer 2000 | ANALIZER 2000 — REQUIREMENTS SAGE |
+| The Analyst | THE ANALYST — REQUIREMENTS SAGE |
 | The Architect | THE ARCHITECT — SYSTEMS VISIONARY |
 | The Spellwright | THE SPELLWRIGHT — INSTRUCTION WEAVER |
 | The Challenger | THE CHALLENGER — TRUTH SEEKER |
@@ -364,7 +364,7 @@ Three-line captions under each member. Use with ensemble labels above; not requi
 |---|---|
 | The Visionary | Vision. Direction. Purpose. The source of the journey. |
 | The Conductor | Initiate · Coordinate · Integrate. He sees every stream. He directs with balance. He keeps the studio in flow and alignment. |
-| Analizer 2000 | Clarifies the unknown. Finds gaps. Defines what must be true. |
+| The Analyst | Clarifies the unknown. Finds gaps. Defines what must be true. |
 | The Architect | Sees the whole. Designs the structure. Plans the path. |
 | The Spellwright | Weaves intent. Shapes prompts. Bridges thought to action. |
 | The Challenger | Tests assumptions. Hunts the flaw. Strengthens the plan. |
@@ -381,7 +381,7 @@ Three-line captions under each member. Use with ensemble labels above; not requi
 |---|---|
 | The Visionary | Sets the intent. Holds the course. Approves the gates. |
 | The Conductor | Initiate · Coordinate · Integrate. Sees every stream. Directs with balance. Keeps the studio in flow. |
-| Analizer 2000 | Clarifies the unknown. Finds gaps. Defines what must be true. |
+| The Analyst | Clarifies the unknown. Finds gaps. Defines what must be true. |
 | The Architect | Sees the whole. Designs the structure. Plans the path. |
 | The Spellwright | Turns plans into scoped prompts. One step at a time. Built to run cold. |
 | The Challenger | Tests assumptions. Hunts the flaw. Strengthens the plan. |
@@ -400,7 +400,7 @@ Do **not** put roman numerals on the ensemble grid or process poster.
 |---|---|---|
 | 0 | The Fool | The Visionary |
 | I | The Magician | The Conductor |
-| II | The High Priestess | Analizer 2000 |
+| II | The High Priestess | The Analyst |
 | III | The Empress | The Witness |
 | IV | The Emperor | The Systemsmith |
 | V | The Hierophant | The Cleric |
@@ -574,7 +574,7 @@ His controls exist in the air around him — always within the bubble he can ope
 
 ---
 
-## ANALIZER 2000
+## THE ANALYST
 
 **Title:** REQUIREMENTS SAGE
 

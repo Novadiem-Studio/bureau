@@ -55,7 +55,7 @@ selection, and downstream authorization decisions.
    - Resolve the authorized checkout commit under the contract before reads, probes, or publication
      and require exact lowercase equality with `profile.md` `target_commit`.
 
-2. **Analizer 2000** (Product intent, **strong**) — establish intent before evaluation → `RUN_DIR/audit/product-contract.md`
+2. **The Analyst** (Product intent, **strong**) — establish intent before evaluation → `RUN_DIR/audit/product-contract.md`
    - Read only authorized intent evidence. Record the intended product/use case, boundary,
      supplied evidence, exclusions, owner questions, and blocked decisions by reference to the
      shared contract.
@@ -70,7 +70,7 @@ selection, and downstream authorization decisions.
      continue at step 6. It may seal only after the selected profile's archival predicate and is never
      successful or selectable for remediation planning.
 
-3. **Analizer 2000** (Orientation, **standard**) — declare domain scope from settled intent → `RUN_DIR/audit/domain-register.md`
+3. **The Analyst** (Orientation, **standard**) — declare domain scope from settled intent → `RUN_DIR/audit/domain-register.md`
    - Record every baseline domain and any product-intent-required domain by reference to the
      shared contract. Mark each applicable or excluded, preserve an exclusion reason, and carry
      every excluded area forward as not audited.
@@ -91,7 +91,7 @@ selection, and downstream authorization decisions.
      no-clobber coverage ledger at zero with reason `all-domains-excluded` only when the parsed
      applicable set is empty.
 
-4. **Analizer 2000** (Independent coverage, **standard**) — isolate each domain pass → `RUN_DIR/audit/coverage/<domain_id>.md`
+4. **The Analyst** (Independent coverage, **standard**) — isolate each domain pass → `RUN_DIR/audit/coverage/<domain_id>.md`
    - Spawn a fresh context for each applicable domain. Give it the product contract, domain
      register, its single named domain, and only the authorized target evidence needed for that
      domain. Do not give it another domain pass's summary or candidate findings.

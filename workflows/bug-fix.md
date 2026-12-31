@@ -46,7 +46,7 @@ Run these as spawned subagents (see "How to spawn an agent" and "Model routing" 
 `agents/orchestrator.md`). Sequential — wait for each handoff before the next. Pass `RUN_DIR` as
 an absolute path in every spawn prompt; build/fix spawns also get `WORKTREE`.
 
-1. **Analizer 2000** (Reproduce, **standard**) — load
+1. **The Analyst** (Reproduce, **standard**) — load
    `docs/conventions/diagnosing-bugs.md`. Reproduce the bug FIRST, before anything is touched
    (don't fix blind); capture a red-capable feedback loop as the failing command / test / steps
    so it becomes the acceptance test; minimise the repro; then locate the root cause (file +

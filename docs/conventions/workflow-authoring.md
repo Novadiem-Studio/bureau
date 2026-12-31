@@ -42,7 +42,7 @@ self-describing for free.
 **The shape:**
 
 1. **Lead with the agent.** The FIRST bold span on the line is exactly and only the agent's
-   cast name — `**The Architect**`, `**Analizer 2000**`, `**The Conductor**` — no verb prefix
+   cast name — `**The Architect**`, `**The Analyst**`, `**The Conductor**` — no verb prefix
    (`**Spawn The Witness**` is wrong), no role descriptor inside the bold (`**Survey**` is
    wrong), no parens inside the bold span. The agent name must be one of the resolvable cast
    names (see `docs/conventions/agent-contracts.md § File ↔ role alias table`); a name the
@@ -66,11 +66,11 @@ self-describing for free.
 to say which mode or sub-role the agent runs in. Put it in PARENS immediately AFTER the bold
 agent name, never inside it. The descriptor and the tier share the parens:
 
-`**Analizer 2000** (Survey, **standard**) — read repo only … → \`ground-truth.md\``
+`**The Analyst** (Survey, **standard**) — read repo only … → \`ground-truth.md\``
 
-The lead bold span is still `**Analizer 2000**` (the parser reads it); `Survey` is the mode in
+The lead bold span is still `**The Analyst**` (the parser reads it); `Survey` is the mode in
 prose-parens; `**standard**` is the standalone tier token inside the parens. This is the
-canonical compound form. `feature.md` already uses it (`**Analizer 2000** (Analyst, **standard**)`).
+canonical compound form. `feature.md` already uses it (`**The Analyst** (Analyst, **standard**)`).
 
 **Anonymous spawns are banned.** A step that spawns a fresh-context agent must name a
 resolvable cast member — even when the agent does a narrow slice of that persona's job. The
@@ -80,9 +80,9 @@ full persona — the prose is the instruction, the name is the label. (See "Nami
 scope" below.)
 
 **Naming vs. persona scope.** When a step names a cast member for a slice of work narrower than
-that persona's full frame (e.g. Analizer 2000 doing a repo-only Survey, not full requirements
+that persona's full frame (e.g. The Analyst doing a repo-only Survey, not full requirements
 extraction), the step's own prose is authoritative for what the agent does. The convention is:
-NAME for routing + tier + traceability; PROSE for behavior. A reader who sees `**Analizer 2000**
+NAME for routing + tier + traceability; PROSE for behavior. A reader who sees `**The Analyst**
 (Survey, …)` reads the parenthetical mode and the prose, not the analyst persona's full
 responsibilities list. This keeps the parser fed without over-applying the persona.
 

@@ -41,7 +41,7 @@
 
 - [ ] Left: **IDEA** entry node (lightbulb or intent glyph — abstract, not character)
 - [ ] Full-width brass rail labeled **THE CURRENT OF INTENT** (cyan energy flowing continuously L→R)
-- [ ] Stations drop from rail (not inline boxes on the rail): Analizer 2000 → Architect → DESIGN-MODEL CHECKPOINT → Challenger (round 1) → Cleric fork → Spellwright → Challenger (round 2)
+- [ ] Stations drop from rail (not inline boxes on the rail): The Analyst → Architect → DESIGN-MODEL CHECKPOINT → Challenger (round 1) → Cleric fork → Spellwright → Challenger (round 2)
 - [ ] Exit right: **`prompts.md` — vetted & scoped** + subline *execute-plan builds from here* + faint ghost arrow *→ shipped work* (toward THE FRONTIER)
 - [ ] Beneath rail: continuous **Conductor side-channel** pulsing to `log.md` · `state.json` — not a station box
 - [ ] Cleric fork: NOT NEEDED bypass to Spellwright; DESIGN REQUIRED path through brief → HUMAN HANDOFF → manifest
@@ -59,7 +59,7 @@ FEATURE WORKFLOW
 
 **Station labels + artifacts:**
 ```
-ANALIZER 2000 — REQUIREMENTS SAGE
+THE ANALYST — REQUIREMENTS SAGE
 spec.md · Requirements
 
 THE ARCHITECT — SYSTEMS VISIONARY
@@ -106,7 +106,7 @@ A luminous cyan (#3ECFCF) routing current runs left to right through a brass Art
 labeled THE CURRENT OF INTENT. IDEA enters left. Stations hang below the rail as brass
 instrument modules with DM Mono gold (#C9A227) labels:
 
-ANALIZER 2000, THE ARCHITECT, DESIGN-MODEL CHECKPOINT, THE CHALLENGER (round 1),
+THE ANALYST, THE ARCHITECT, DESIGN-MODEL CHECKPOINT, THE CHALLENGER (round 1),
 THE CLERIC (fork: NOT NEEDED bypass + design handoff branch), THE SPELLWRIGHT,
 THE CHALLENGER (round 2). Exit right: prompts.md vetted and scoped.
 
@@ -145,7 +145,7 @@ NO tarot, NO medieval fantasy.
 
 | Member | Sigil direction |
 |--------|-----------------|
-| Analizer 2000 | Vintage gauge / letterform A in brass |
+| The Analyst | Vintage gauge / letterform A in brass |
 | Architect | Compass / orrery arc |
 | Challenger | Magnifying glass / crossed quill |
 | Cleric | Open book / geometric manifest square |
@@ -189,7 +189,7 @@ Center: abstract CONDUCTOR glyph — split-spiral diamond routing mark in circui
 glowing on brass hub.
 
 Middle ring: nine specialist stations as small brass sigils with gold mono labels only
-(ANALIZER 2000, THE ARCHITECT, THE CHALLENGER, THE CLERIC, THE SPELLWRIGHT,
+(THE ANALYST, THE ARCHITECT, THE CHALLENGER, THE CLERIC, THE SPELLWRIGHT,
 THE COUNSELOR, THE MAGE, THE SYSTEMSMITH, THE MECHANIC). Spokes connect each
 to center only — no cross-links between specialists.
 
@@ -233,7 +233,7 @@ NO elf faces, NO dwarves, NO imp characters, NO workshop interior scene, NO taro
 |--------|-----------|
 | Visionary | Robin likeness — `visionary-reference.png` |
 | Conductor | Living current, shaved head + crown circuitry, circuit pattern over the face (energy, not plain skin), goatee + moustache with curled forked tips (split-spiral echo), **ornate open vest** over energy torso — never shirtless, semi-translucent, mudra in holo bubble |
-| Analizer 2000 | Warm-gold vintage robot |
+| The Analyst | Warm-gold vintage robot |
 | Architect | Hairless silver-grey stellar being — NOT blue elf |
 | Challenger | Small male imp at paper desk |
 | Cleric | Fae alien, iridescent fairy wings; face/hair per `cleric-reference.png`; turquoise/stacked bracelets; geometric manifest |
@@ -275,7 +275,7 @@ Alpha electrical current right hand, omega fluid flow left hand. NOT white pries
 NOT stern emperor, NOT bare bald head without crown markings.
 
 TIER THREE — THE BUREAU as forces in concentric brass rings operating the machine:
-warm-gold vintage robot (Analizer), hairless silver-grey stellar Architect (NOT blue elf),
+warm-gold vintage robot (Analyst), hairless silver-grey stellar Architect (NOT blue elf),
 small red imp Challenger, fae-alien Cleric with iridescent wings (face/hair per cleric-reference), holographic Spellwright,
 African-descent elder Counselor, cybernetic elf Mage, black-haired dwarf Systemsmith at forge,
 matte grey small alien Mechanic at console.

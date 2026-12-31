@@ -108,7 +108,7 @@ basename; see `docs/run-protocol.md § Index write`).
 Delegate mode uses the same ceremony with `--no-pointer-echo`; see
 `agents/delegate.md § Bootstrap` for the full sequence.
 
-**Run the matching workflow.** The default `feature` workflow spawns Analizer 2000 → The
+**Run the matching workflow.** The default `feature` workflow spawns The Analyst → The
 Architect → The Challenger → The Cleric → The Spellwright → The Challenger. If no workflow
 fits, the `define-workflow` skill creates one.
 
@@ -119,7 +119,7 @@ fits, the `define-workflow` skill creates one.
 | The Envoy | `agents/envoy.md` | Top-level for a run-series plan. Advances the sequence; launches each run as a Delegate. |
 | The Delegate | `agents/delegate.md` | Default top-level for a single run. Flow/gating manager; not a preference model. |
 | The Conductor (Orchestrator) | `agents/orchestrator.md` | Spawned by Delegate by default; direct top-level only by explicit/fallback mode. Spawns agents, routes, resolves, decides done. |
-| Analizer 2000 (Analyst) | `agents/analyst.md` | Requirements, scope, edge cases. |
+| The Analyst | `agents/analyst.md` | Requirements, scope, edge cases. |
 | The Architect | `agents/architect.md` | System design, data models, tech choices, plan. |
 | The Challenger (Critic) | `agents/critic.md` | Reviews artifacts cold. Runs twice. |
 | The Cleric (Designer) | `agents/designer.md` | Decides if a UI design is needed, briefs Codex Design, ingests the handoff. |

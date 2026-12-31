@@ -77,7 +77,7 @@ entrypoint`). Start the run with
 `scripts/run-start.sh <RUN_DIR> --target <repo> --workflow bureau-lite` (Delegate mode adds
 `--no-pointer-echo`); `run-start.sh` refuses an id with no matching `workflows/<id>.md`.
 
-1. **Analizer 2000** (Analyst, **standard**) — requirements, scope, edge cases, and a closing
+1. **The Analyst** (Analyst, **standard**) — requirements, scope, edge cases, and a closing
    `## Open questions` list → `spec.md` (Requirements)
 
    No grill checkpoint. Questions the Analyst would have grilled on go in `## Open questions`,

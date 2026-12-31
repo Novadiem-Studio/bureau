@@ -29,7 +29,7 @@
       "allowed": ["opus", "escalated"],
       "lock": false
     },
-    "analyst": { "agent": "Analizer 2000", "default_tier": "sonnet", "allowed": ["sonnet", "opus", "escalated"] },
+    "analyst": { "agent": "The Analyst", "default_tier": "sonnet", "allowed": ["sonnet", "opus", "escalated"] },
     "cleric": { "agent": "The Cleric", "default_tier": "sonnet", "allowed": ["sonnet", "opus", "escalated"] },
     "spellwright": { "agent": "The Spellwright", "default_tier": "sonnet", "allowed": ["sonnet", "opus", "escalated"] },
     "counselor": { "agent": "The Counselor", "default_tier": "sonnet", "allowed": ["sonnet", "opus", "escalated"] },

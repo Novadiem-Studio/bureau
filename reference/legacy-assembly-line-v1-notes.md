@@ -15,7 +15,7 @@
 ## What to discard
 
 - Conductor as first **box** in sequence with `spec.md` — Conductor is continuous current + side-channel (`log.md`, `state.json`)
-- Label `ANALYZER` — canon is **ANALIZER 2000**
+- Label `ANALYZER` — canon is **THE ANALYST**
 - Exit label `EXPORTS.MD` — canon exit is **`prompts.md` — vetted & scoped**
 - Cleric as single node without NOT NEEDED bypass
 - Fantasy fortress background, RPG panel frames, comic captions

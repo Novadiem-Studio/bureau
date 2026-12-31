@@ -57,7 +57,7 @@ every error that reached it (one misspelled label); a Challenger pass is optiona
      not the shared run log.
    - If the profile names no look yet, step 7 runs first on one figure.
 
-2. **Analizer 2000** (Survey, **standard**): before any drawing, list every content page with its current figure count and the sections that need a figure, ranked → a `## Survey <date>` table in `RUN_DIR/<strand>/notes.md`
+2. **The Analyst** (Survey, **standard**): before any drawing, list every content page with its current figure count and the sections that need a figure, ranked → a `## Survey <date>` table in `RUN_DIR/<strand>/notes.md`
    - A read-only subagent (Sonnet is enough): no drawing, no edits outside the notes file. It
      reads every page published on the default branch, the manifest, and the site's page
      contracts and voice guide (on cryptowatchtools: `learn/content/**`, `learn/manifest.json`,
@@ -91,7 +91,7 @@ every error that reached it (one misspelled label); a Challenger pass is optiona
      answers with a go on the whole list or a subset. That go covers wiring those pages and
      merging them.
 
-4. **Analizer 2000** (Librarian, **standard**): OPTIONAL, only when the profile names a reference source: index it and pull a few frames per topic into the private frames dir → `<frames_dir>/index.md`, `pilot-moments.md`
+4. **The Analyst** (Librarian, **standard**): OPTIONAL, only when the profile names a reference source: index it and pull a few frames per topic into the private frames dir → `<frames_dir>/index.md`, `pilot-moments.md`
    - Hard privacy rules in the prompt: opaque ids only, real names only in a private mapping file
      in the frames dir, no transcript text in the reply, nothing written under `~/Code`, frames
      dir outside the repo and outside RUN_DIR.

@@ -226,7 +226,7 @@ spawn, copy its `nonce` only into specialist `Run nonce:` lines, and never retur
    does not spawn other subagents unless a workflow explicitly says so.
 
    Resolved from each role's `## Inputs` block — two worked examples:
-   • Analizer 2000 (single input set): `<RUN_DIR>` + the project idea inline (and
+   • The Analyst (single input set): `<RUN_DIR>` + the project idea inline (and
      `project-context.md` only if you are pointing the run at it). For a re-spawn after a
      pre-spec grill checkpoint, also pass `Resolved grill decisions:`. NOT plan.md/log.md —
      the Analyst writes Requirements before they exist.
@@ -583,7 +583,7 @@ CHECKPOINT-EVENT: {"id":"<slug>","status":"resolved","at":"<date -u +%Y-%m-%dT%H
 
 ## Pre-spec grill checkpoint
 
-Full discipline: `docs/conventions/grilling.md`. When Analizer 2000 returns `GRILL CHECKPOINT
+Full discipline: `docs/conventions/grilling.md`. When The Analyst returns `GRILL CHECKPOINT
 REQUEST`, verify `RUN_DIR/spec.md` is absent or empty, append the `GRILL-TRIGGER:` line to
 `log.md`, raise one `[CHECKPOINT]` with phase `pre-spec grill` and `CHECKPOINT-EVENT` id
 `"grill"`, then re-spawn the Analyst with `Resolved grill decisions:`, and do not invent a `grill`
@@ -893,7 +893,7 @@ When the Delegate resumes you with the verdict (or a fork answer):
 (c) **Route on the verdict:**
     - **`proceed`** → continue with the next workflow phase.
     - **`revise`** → route the verdict's `Required-changes` to the specialist that owns the root, by
-      the root tag: `requirements` → Analizer 2000; `architecture` → The Architect; `prompts` → The
+      the root tag: `requirements` → The Analyst; `architecture` → The Architect; `prompts` → The
       Spellwright; `none` → the last producing agent. After the fix, write the revised artifact,
       write a fresh log-slice, and return a **new** CONDUCTOR-RETURN block for the **same NN**
       (A3 → A4). Do NOT carry or increment a revise counter (W5) — the Delegate's `revise-cap.sh`

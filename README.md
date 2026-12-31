@@ -151,7 +151,7 @@ Each named role has a written contract:
 | [The Envoy](agents/envoy.md) | Cross-run supervisor when pointed at a plan; launches each run as a Delegate |
 | [The Delegate](agents/delegate.md) | Routine flow and checkpoint gating for a single run |
 | [The Conductor](agents/orchestrator.md) | Triage, dispatch, adjudication, state, and close-out |
-| [Analizer 2000](agents/analyst.md) | Requirements, assumptions, edge cases, and acceptance criteria |
+| [The Analyst](agents/analyst.md) | Requirements, assumptions, edge cases, and acceptance criteria |
 | [The Architect](agents/architect.md) | Architecture, dependency mapping, and phased plans |
 | [The Challenger](agents/critic.md) | Cold review of specifications, prompts, code, and evidence |
 | [The Cleric](agents/designer.md) | Design need, design handoff, and fidelity review |

@@ -10,7 +10,7 @@ Robin’s standing Envoy seat on this host is the Grok Bot agent **bureau**.
 ## When to use
 
 - You want the Bureau’s roles and RUN_DIR discipline with a visible sidebar
-  studio (Conductor, Analizer, Architect, build party, …).
+  studio (Conductor, Analyst, Architect, build party, …).
 - Campaign supervision (Envoy / run-series) should live in Grok Bot, with no
   Claude in the run loop.
 
@@ -56,7 +56,7 @@ collapse isolation into design-by-committee.
    artifact?”, “confirm path X”, blockers, short status. Forbidden: freestyle
    requirements/architecture/prompt design across desks, or skipping the written
    handoff.
-3. **Handoffs are files.** Analizer → Architect goes through `RUN_DIR/spec.md`
+3. **Handoffs are files.** Analyst → Architect goes through `RUN_DIR/spec.md`
    (and Conductor’s brief), not a DM thread that never hits disk.
 4. **No peer-owned workflow.** Mage does not assign Systemsmith work; Spellwright
    does not re-scope Architect. Escalations and next-desk choices go to Conductor.
@@ -75,7 +75,7 @@ Seed personas from `agents/*.md`. Typical cast:
 | Desk | Persona file | Notes |
 |------|--------------|-------|
 | Conductor | `agents/orchestrator.md` | One run at a time; does not write spec/design/critique itself |
-| Analizer 2000 | `agents/analyst.md` | Requirements → `RUN_DIR/spec.md` |
+| The Analyst | `agents/analyst.md` | Requirements → `RUN_DIR/spec.md` |
 | Architect | `agents/architect.md` | Design + plan from Requirements |
 | Spellwright | `agents/prompt-engineer.md` | Approved plan → scoped prompts |
 | Mage / Systemsmith / Mechanic | `frontend.md` / `backend.md` / `sysadmin.md` | Build party |
@@ -83,7 +83,7 @@ Seed personas from `agents/*.md`. Typical cast:
 
 Pilot cast (created 2026-09-11):
 
-- **Bureau Core:** Envoy **bureau**, **Conductor**, **Analizer**, **Architect**
+- **Bureau Core:** Envoy **bureau**, **Conductor**, **Analyst**, **Architect**
 - **Bureau Build:** Conductor, **Mage**, **Systemsmith**, **Mechanic**
 - **Bureau Writers:** Conductor, **Spellwright**, **Cleric**, **Counselor**
 - **Bureau Shop:** Conductor, **Scoot**, **Tally**, **Coupler**, **Witness**
@@ -97,7 +97,7 @@ Channels cap at **6** members. Suggested layout:
 
 | Room | Members |
 |------|---------|
-| Bureau Core | Envoy, Delegate, Conductor, Analizer, Architect |
+| Bureau Core | Envoy, Delegate, Conductor, Analyst, Architect |
 | Bureau Build | Conductor, Mage, Systemsmith, Mechanic (Envoy briefs Conductor 1:1; not seated here) |
 | Bureau Writers | Conductor, Spellwright, Cleric, Counselor (same) |
 | Bureau Shop | Conductor, Scoot, Tally, Coupler, Witness |
@@ -192,11 +192,11 @@ Full recipes live under `/home/box/agent-data/workflows/<id>/SKILL.md`. Desks mu
 ## Pilot checklist
 
 - [x] Envoy seat = Grok agent `bureau`
-- [x] Core desks: Conductor, Analizer, Architect
+- [x] Core desks: Conductor, Analyst, Architect
 - [x] Writers/build desks: Spellwright, Cleric, Counselor, Mage, Systemsmith, Mechanic
 - [x] Utilities: Scoot, Tally, Scribe, Witness, Coupler, Delegate
 - [x] Rooms: Bureau Core (+ Delegate), Bureau Build, Bureau Writers, Bureau Shop
 - [x] Conductor routing norms documented + mirrored in desk profiles
 - [ ] Host doc merged upstream (`rheos/bureau`) when GitHub access allows
-- [ ] First dry-run: Envoy briefs Conductor on a toy RUN_DIR; Analizer writes
+- [ ] First dry-run: Envoy briefs Conductor on a toy RUN_DIR; the Analyst writes
       Requirements; Architect designs; cold Challenger Task reviews artifacts

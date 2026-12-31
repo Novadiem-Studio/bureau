@@ -197,7 +197,7 @@ typed error shape"), never a quality judgment ("Error handling is robust").
 | Persona file | Cast / role name |
 |---|---|
 | `orchestrator.md` | The Conductor (Orchestrator) |
-| `analyst.md` | Analizer 2000 (Analyst) — note: "Analizer" with an "i", "2000" — deliberate stylization, not a typo |
+| `analyst.md` | The Analyst (run logs before 2026-12-30 say "Analizer 2000") |
 | `architect.md` | The Architect |
 | `critic.md` | The Challenger (Critic) |
 | `designer.md` | The Cleric (Designer) |

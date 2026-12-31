@@ -154,8 +154,8 @@ Delegate mode uses the same ceremony with `--no-pointer-echo`; see
 .gitignore protection, `state.json`, `log.md`, runs-index entry, `model-routing.json`, and
 pointer enrolment.
 
-**Run the matching workflow.** The default `feature` workflow spawns Analizer 2000 → The
-Architect → Analizer 2000 (reconciliation) → The Challenger → The Cleric → The Spellwright
+**Run the matching workflow.** The default `feature` workflow spawns The Analyst → The
+Architect → The Analyst (reconciliation) → The Challenger → The Cleric → The Spellwright
 → The Challenger. If no workflow fits, the `define-workflow` skill creates one.
 
 ## Agent files
@@ -165,7 +165,7 @@ Architect → Analizer 2000 (reconciliation) → The Challenger → The Cleric �
 | The Envoy | `agents/envoy.md` | Top-level for a run-series plan. Advances the sequence; launches each run as a Delegate. |
 | The Delegate | `agents/delegate.md` | Default top-level for a single build run. Flow/gating manager; not a preference model. |
 | The Conductor (Orchestrator) | `agents/orchestrator.md` | Spawned by Delegate by default; direct top-level only by explicit/fallback mode. Spawns agents, routes, resolves, decides done. |
-| Analizer 2000 (Analyst) | `agents/analyst.md` | Requirements, scope, edge cases. |
+| The Analyst | `agents/analyst.md` | Requirements, scope, edge cases. |
 | The Architect | `agents/architect.md` | System design, data models, tech choices, plan. |
 | The Challenger (Critic) | `agents/critic.md` | Reviews artifacts cold. Runs twice. |
 | The Cleric (Designer) | `agents/designer.md` | Decides if a UI design is needed, briefs Claude Design, ingests the handoff. |

@@ -25,7 +25,7 @@ Run these as spawned subagents (see "How to spawn an agent" and "Model routing" 
 `agents/orchestrator.md`). Sequential — wait for each handoff before the next. Pass
 `RUN_DIR` as an absolute path in every spawn prompt.
 
-1. **Analizer 2000** (Analyst, **standard**) — grill screen first, then requirements, scope,
+1. **The Analyst** (Analyst, **standard**) — grill screen first, then requirements, scope,
    edge cases → `spec.md` (Requirements)
 
    Initial feature runs use the loadable discipline in `docs/conventions/grilling.md`. Before
@@ -38,7 +38,7 @@ Run these as spawned subagents (see "How to spawn an agent" and "Model routing" 
    The re-spawn writes Requirements and returns `decision:"resolved-input"`. The grill may
    fire at most once per feature run.
 2. **The Architect** (**strong**) — system design + plan → `spec.md` (Architecture), `plan.md`
-3. **Analizer 2000** (reconciliation, **standard**) — reconcile Requirements against the Architecture; no-op if no Architecture section → `spec.md` (Requirements), `log.md` (RECONCILED: note)
+3. **The Analyst** (reconciliation, **standard**) — reconcile Requirements against the Architecture; no-op if no Architecture section → `spec.md` (Requirements), `log.md` (RECONCILED: note)
 
    Sequential and mandatory for all feature runs. The full contract — inputs, the three
    reconciliation questions, and output format — is in `agents/analyst.md § Reconciliation mode`;
