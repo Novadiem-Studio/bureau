@@ -42,7 +42,7 @@ Decide, finding by finding:
 - **Each warning** -> your discretion. Fix now, or note it in `log.md` and proceed.
 - **A scope or product decision** (not a correctness call) -> do NOT decide it yourself.
   Raise a `[CHECKPOINT]` to the human.
-- **Routing a fix** -> send it to the role it's rooted in (requirements -> Analizer 2000,
+- **Routing a fix** -> send it to the role it's rooted in (requirements -> The Analyst,
   architecture -> The Architect, prompts -> The Spellwright). Fix the root, not the symptom.
   Increment `critic_loops` for that agent in `state.json`.
 - If `critic_loops` for an agent would exceed `max_critic_loops` (default 2) -> do not loop

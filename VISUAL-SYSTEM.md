@@ -60,7 +60,7 @@ IDEA
           THE CURRENT OF INTENT
 ══════════════════════════════════════════════
 
-ANALIZER 2000
+THE ANALYST
      ↓
 THE ARCHITECT
      ↓
@@ -83,7 +83,7 @@ PROMPTS READY
 
 | Station | Outputs |
 |---|---|
-| **Analizer 2000** | `spec.md` — Requirements |
+| **The Analyst** | `spec.md` — Requirements |
 | **The Architect** | `spec.md` — Architecture · `plan.md` |
 | **Design-model gate** | `[DESIGN-MODEL CHECKPOINT]` — human go / model correction |
 | **The Cleric** | `design/brief.md` · (external) · `design/manifest.md` |
@@ -170,7 +170,7 @@ Radial.
 
       Architect       Challenger
 
- Analizer 2000           Spellwright
+ The Analyst           Spellwright
 
           \           /
 
@@ -289,7 +289,7 @@ Massive central rotunda. Split-spiral routing field. Alpha and Omega currents. T
 
 Arranged in concentric rings as **forces** (not seated at desks):
 
-Analizer 2000 · Architect · Challenger · Cleric · Spellwright · Counselor · Mage · Systemsmith · Mechanic
+The Analyst · Architect · Challenger · Cleric · Spellwright · Counselor · Mage · Systemsmith · Mechanic
 
 ### Base — THE ARCHIVE
 

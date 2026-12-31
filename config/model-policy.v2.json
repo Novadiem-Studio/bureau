@@ -193,7 +193,7 @@
       ]
     },
     "analyst": {
-      "agent": "Analizer 2000",
+      "agent": "The Analyst",
       "default_tier": "standard",
       "allowed": [
         "cheap",

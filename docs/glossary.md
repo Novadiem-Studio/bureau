@@ -93,7 +93,7 @@ In the Analyst's Greenfield Assumptions table (`agents/analyst.md`), each row ca
 ## Cast / role names
 
 Not re-listed here. The canonical map of persona file to cast name (The Conductor, The Challenger,
-The Spellwright, Analizer 2000, and the rest) is `docs/conventions/agent-contracts.md § File ↔ role alias table`.
+The Spellwright, The Analyst, and the rest) is `docs/conventions/agent-contracts.md § File ↔ role alias table`.
 
 ---
 

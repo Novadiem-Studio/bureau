@@ -60,7 +60,7 @@ A `general-purpose` agent loads every tool, every connector's tool names and the
 
 | `subagent_type` | Use for |
 |---|---|
-| `bureau-specialist` | Analizer 2000, Architect, Spellwright, Challenger, Coupler, Systemsmith, and a Mage or other coder with no React or Next.js work |
+| `bureau-specialist` | The Analyst, Architect, Spellwright, Challenger, Coupler, Systemsmith, and a Mage or other coder with no React or Next.js work |
 | `bureau-web-specialist` | a Mage, Challenger or Spellwright on a React or Next.js surface |
 | `general-purpose` | the Conductor and any role that spawns agents; any spawn that needs a connector (Linear, Slack, Sentry), a browser, image generation or the Skill tool; Cleric, Voice, Witness, Scribe, Mechanic, Scoot and Tally |
 

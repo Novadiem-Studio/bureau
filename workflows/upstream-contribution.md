@@ -22,7 +22,7 @@ and delivery links in `state.json`/`log.md`.
 
 ## Steps
 
-1. **Analizer 2000** (Upstream fit, **standard**) — inspect the dependency as it is actually used,
+1. **The Analyst** (Upstream fit, **standard**) — inspect the dependency as it is actually used,
    reproduce or substantiate the problem, read `CONTRIBUTING`, issue/PR templates, recent related
    issues and maintainer guidance, and identify the smallest useful contribution →
    `RUN_DIR/upstream-fit.md`, `RUN_DIR/repro.md` when applicable.
